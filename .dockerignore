@@ -1,0 +1,27 @@
+# Never send secrets into the image
+.env
+.env.*
+!.env.example
+
+# Build output / caches
+node_modules
+.next
+.next-*
+.npm-cache
+.python-packages
+tsconfig.tsbuildinfo
+.git
+.vscode
+.local-data
+.netlify
+
+# Not part of the web app
+mobile
+apibeam
+apibeam-api-server
+chatgpt-to-api
+scratch
+*.pptx
+*.mp3
+*.md
+!README.md

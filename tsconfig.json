@@ -1,0 +1,66 @@
+{
+  "compilerOptions": {
+    "lib": [
+      "dom",
+      "dom.iterable",
+      "esnext"
+    ],
+    "allowJs": true,
+    "skipLibCheck": true,
+    "strict": true,
+    "noEmit": true,
+    "forceConsistentCasingInFileNames": true,
+    "esModuleInterop": true,
+    "module": "esnext",
+    "moduleResolution": "bundler",
+    "resolveJsonModule": true,
+    "isolatedModules": true,
+    "jsx": "preserve",
+    "incremental": true,
+    "plugins": [
+      {
+        "name": "next"
+      }
+    ],
+    "paths": {
+      "@/*": [
+        "./src/*"
+      ]
+    }
+  },
+  "include": [
+    "next-env.d.ts",
+    "**/*.ts",
+    "**/*.tsx",
+    ".next/types/**/*.ts",
+    ".next-test/types/**/*.ts",
+    ".next-test2/types/**/*.ts",
+    ".next-test3/types/**/*.ts",
+    ".next-test4/types/**/*.ts",
+    ".next-test5/types/**/*.ts",
+    ".next-test6/types/**/*.ts",
+    ".next-test7/types/**/*.ts",
+    ".next-test8/types/**/*.ts",
+    ".next-test9/types/**/*.ts",
+    ".next-test10/types/**/*.ts",
+    ".next-test11/types/**/*.ts",
+    ".next-test12/types/**/*.ts",
+    ".next-test13/types/**/*.ts",
+    ".next-test14/types/**/*.ts",
+    ".next-test15/types/**/*.ts",
+    ".next-test16/types/**/*.ts",
+    ".next-test17/types/**/*.ts",
+    ".next-test18/types/**/*.ts",
+    ".next-test19/types/**/*.ts"
+  ],
+  "exclude": [
+    "node_modules",
+    "DigiSaathi",
+    "azure-functions",
+    "mobile",
+    "scratch",
+    "apibeam",
+    "apibeam-api-server",
+    "chatgpt-to-api"
+  ]
+}

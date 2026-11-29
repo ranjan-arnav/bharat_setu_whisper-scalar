@@ -1,0 +1,29 @@
+# One command:  docker compose up --build
+# Then open:    http://localhost:3000
+#
+# Works with no .env file and no keys. To enable AI replies, copy
+# .env.example to .env and fill in OPENAI_API_KEY.
+services:
+  web:
+    build: .
+    ports:
+      - "3000:3000"
+    environment:
+      CLASSIFIER_URL: http://classifier:5001
+    env_file:
+      - path: .env
+        required: false
+    volumes:
+      - bharat-setu-data:/app/.local-data   # filed complaints survive restarts
+    depends_on:
+      - classifier
+    restart: unless-stopped
+
+  classifier:
+    build: ./BACKEND/classifier
+    expose:
+      - "5001"
+    restart: unless-stopped
+
+volumes:
+  bharat-setu-data:
