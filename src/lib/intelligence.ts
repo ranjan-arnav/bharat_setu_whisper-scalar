@@ -18,7 +18,6 @@ const AGENT_LABELS: Record<AgentKey, string> = {
   yojana_saathi: 'Yojana Saathi',
   arthik_salahkar: 'Arthik Salahkar',
   vidhi_sahayak: 'Vidhi Sahayak',
-  kisan_mitra: 'Kisan Mitra',
 };
 
 // ═══════════════════════════════════════════════════════════════════

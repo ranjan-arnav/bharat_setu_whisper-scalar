@@ -51,13 +51,6 @@ const GOV_CHIPS: Record<AgentKey, GovChip[]> = {
     { icon: 'local_police', label: 'Zero FIR', sublabel: 'Any police station', color: '#F59E0B', status: 'none' },
     { icon: 'groups', label: 'Consumer', sublabel: 'File complaint', color: '#14B8A6', status: 'none', portal: 'consumerhelpline.gov.in' },
   ],
-  kisan_mitra: [
-    { icon: 'grass', label: 'PM-Kisan', sublabel: '₹2000 in 14d', badge: '⏰', color: '#84CC16', status: 'pending', portal: 'pmkisan.gov.in' },
-    { icon: 'credit_card', label: 'KCC', sublabel: 'Credit Limit', badge: '✓', color: '#8B5CF6', status: 'verified' },
-    { icon: 'storefront', label: 'e-NAM', sublabel: 'Mandi Prices', color: '#3B82F6', status: 'active', portal: 'enam.gov.in' },
-    { icon: 'water_drop', label: 'PMKSY', sublabel: 'Micro Irrigation', color: '#10B981', status: 'none', portal: 'pmksy.gov.in' },
-    { icon: 'science', label: 'Soil Health', sublabel: 'Card valid', badge: '✓', color: '#F59E0B', status: 'verified', portal: 'soilhealth.dac.gov.in' },
-  ],
 };
 
 const STATUS_DOT: Record<GovChip['status'], string> = {

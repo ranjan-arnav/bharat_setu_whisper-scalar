@@ -2,7 +2,9 @@
 # Then open:    http://localhost:3000
 #
 # Works with no .env file and no keys. To enable AI replies, copy
-# .env.example to .env and fill in OPENAI_API_KEY.
+# .env.example to .env and fill in ONE key (GEMINI_API_KEY or GROQ_API_KEY
+# are free). Compose reads .env automatically; every value below defaults to
+# empty, so the app also starts when .env does not exist.
 services:
   web:
     build: .
@@ -10,9 +12,24 @@ services:
       - "3000:3000"
     environment:
       CLASSIFIER_URL: http://classifier:5001
-    env_file:
-      - path: .env
-        required: false
+      # AI provider (all optional — the app has offline fallbacks)
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GROQ_API_KEY: ${GROQ_API_KEY:-}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      OPENAI_MODEL: ${OPENAI_MODEL:-}
+      OPENAI_COMPLEX_MODEL: ${OPENAI_COMPLEX_MODEL:-}
+      OPENAI_TRANSCRIPTION_MODEL: ${OPENAI_TRANSCRIPTION_MODEL:-}
+      AI_PROVIDER: ${AI_PROVIDER:-}
+      AI_MODEL: ${AI_MODEL:-}
+      AI_VISION_MODEL: ${AI_VISION_MODEL:-}
+      AI_TRANSCRIPTION_MODEL: ${AI_TRANSCRIPTION_MODEL:-}
+      # Optional cloud storage (falls back to a local case store)
+      COSMOSDB_ENDPOINT: ${COSMOSDB_ENDPOINT:-}
+      COSMOSDB_KEY: ${COSMOSDB_KEY:-}
+      COSMOSDB_DATABASE: ${COSMOSDB_DATABASE:-}
+      AZURE_STORAGE_CONNECTION_STRING: ${AZURE_STORAGE_CONNECTION_STRING:-}
+      # Optional market-price data for the farmer tools
+      AGMARKNET_API_KEY: ${AGMARKNET_API_KEY:-}
     volumes:
       - bharat-setu-data:/app/.local-data   # filed complaints survive restarts
     depends_on:

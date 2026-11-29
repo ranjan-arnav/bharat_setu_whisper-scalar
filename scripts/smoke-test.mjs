@@ -22,7 +22,7 @@ const cases = [
   json('/api/agent', { message: 'bukhar aur sar dard hai', agentKey: 'swasthya_sahayak', language: 'hi' }),
   json('/api/agent', { message: 'someone stole money via UPI', agentKey: 'arthik_salahkar', language: 'en' }),
   json('/api/agent', { message: 'police is not filing my FIR', agentKey: 'vidhi_sahayak', language: 'en' }),
-  json('/api/agent', { message: 'which crop for black soil', agentKey: 'kisan_mitra', language: 'mr' }),
+  json('/api/agent', { message: 'which crop for black soil', agentKey: 'yojana_saathi', language: 'mr' }),
   get('/api/backend/analytics'),
   get('/api/backend/cases'),
   json('/api/backend/cases', { userId: 'smoke', category: 'grievance', status: 'Submitted', title: 'Smoke test', description: 'test' }),

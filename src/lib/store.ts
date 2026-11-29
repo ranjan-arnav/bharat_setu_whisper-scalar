@@ -5,7 +5,7 @@ import { buildBackendUserId, buildConversationId } from './backend-identity';
 
 export type UserType = 'citizen' | 'government';
 
-export type AgentKey = 'nagarik_mitra' | 'swasthya_sahayak' | 'yojana_saathi' | 'arthik_salahkar' | 'vidhi_sahayak' | 'kisan_mitra';
+export type AgentKey = 'nagarik_mitra' | 'swasthya_sahayak' | 'yojana_saathi' | 'arthik_salahkar' | 'vidhi_sahayak';
 export type OverlayType = 'none' | 'agent-chat' | 'grievance' | 'scheme-scanner' | 'voice' | 'impact' | 'scam-alert' | 'sos-active' | 'digipin' | 'track' | 'emergency-contacts' | 'help-neighbour' | 'omni-router';
 export type TrackedItemType = 'grievance' | 'scheme' | 'health' | 'legal' | 'finance';
 
@@ -201,7 +201,6 @@ function createEmptyChatHistory(): Record<AgentKey, ChatMessage[]> {
     yojana_saathi: [],
     arthik_salahkar: [],
     vidhi_sahayak: [],
-    kisan_mitra: [],
   };
 }
 

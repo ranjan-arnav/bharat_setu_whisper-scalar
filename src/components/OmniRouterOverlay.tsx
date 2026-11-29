@@ -13,7 +13,6 @@ const AGENT_META: Record<AgentKey, { nameEn: string; nameHi: string; icon: strin
   yojana_saathi: { nameEn: 'Yojana Saathi', nameHi: 'योजना साथी', icon: '📋', color: '#a855f7', specialty: 'Government schemes, subsidies, pension, ration' },
   arthik_salahkar: { nameEn: 'Arthik Salahkar', nameHi: 'अर्थिक सलाहकार', icon: '💰', color: '#f59e0b', specialty: 'Banking, loans, UPI fraud, financial guidance' },
   vidhi_sahayak: { nameEn: 'Vidhi Sahayak', nameHi: 'विधि सहायक', icon: '⚖️', color: '#ef4444', specialty: 'FIR, police, court, legal rights, disputes' },
-  kisan_mitra: { nameEn: 'Kisan Mitra', nameHi: 'किसान मित्र', icon: '🌾', color: '#84cc16', specialty: 'Crop advice, farming subsidies, tractors, weather, mandi prices' },
 };
 
 export default function OmniRouterOverlay({

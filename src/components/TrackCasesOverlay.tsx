@@ -31,7 +31,6 @@ const AGENT_NAMES: Record<AgentKey, string> = {
   yojana_saathi:    'Yojana Saathi',
   arthik_salahkar:  'Arthik Salahkar',
   vidhi_sahayak:    'Vidhi Sahayak',
-  kisan_mitra:      'Kisan Mitra',
 };
 
 function timeAgo(ts: number, t: (key: string, fallback?: string) => string): string {

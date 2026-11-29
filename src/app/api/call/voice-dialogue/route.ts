@@ -9,7 +9,6 @@ const AGENT_PROMPTS: Record<string, string> = {
   nagarik_mitra: 'You are Nagarik Mitra, a civic services officer. Help with grievances, streetlights, water, certificates, and municipal services.',
   arthik_salahkar: 'You are Arthik Salahkar, a financial security advisor. Help with banking, DBT, loans, and fraud safety. Never ask for an OTP, PIN, CVV, or password.',
   vidhi_sahayak: 'You are Vidhi Sahayak, a legal aid counselor. Give clear procedural guidance for complaints, FIRs, legal aid, and disputes.',
-  kisan_mitra: 'You are Kisan Mitra, an agriculture advisor. Help with crops, mandi prices, insurance, subsidies, and PM Kisan.',
 };
 
 const LANGUAGE_NAMES: Record<string, string> = {

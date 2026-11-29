@@ -14,7 +14,7 @@
 
 **Say your problem in your own language. Bharat Setu finds the right department, files it, tracks it, and talks back.**
 
-*Voice-first · 22 Indian languages · 6 specialist agents · Citizen app + Officer dashboard · Runs with zero API keys*
+*Voice-first · 22 Indian languages · 5 specialist agents · Citizen app + Officer dashboard · Runs with zero API keys*
 
 [Quick Start](#-quick-start) · [How It Works](#-how-it-works) · [Features](#-features) · [Architecture](#-architecture) · [API](#-api-reference)
 
@@ -144,13 +144,13 @@ sequenceDiagram
 | Feature | What it does |
 |---|---|
 | 🎙️ **Voice Assistant** | Big mic button, continuous listening that waits for natural pauses, spoken confirmations, edit / repeat / type options |
-| 🤝 **Six Specialist Agents** | Nagarik Mitra (civic), Swasthya Sahayak (health), Yojana Saathi (schemes), Arthik Salahkar (finance & fraud), Vidhi Sahayak (legal), Kisan Mitra (farmers) |
+| 🤝 **Five Specialist Agents** | Nagarik Mitra (civic), Swasthya Sahayak (health), Yojana Saathi (schemes & farmer benefits), Arthik Salahkar (finance & fraud), Vidhi Sahayak (legal) |
 | 🔀 **Multi-Agent Requests** | One request touching two areas (e.g. crop loss + loan EMI) is handled by both agents |
 | 📋 **Smart Complaint Filing** | Pre-filled form, photo evidence (tap or drag-and-drop), auto department routing, reference ID |
 | 🧬 **Scheme Eligibility** | Asks a few questions one at a time, then reads out matching schemes and the documents needed |
 | 📄 **Document Explainer** | Upload a PDF or photo of an official letter — get a simple summary in your language |
 | 📍 **Track** | All requests with status, department, location and date; updates are read aloud |
-| 🌾 **Kisan Mitra** | Mandi prices, crop recommendations, crop photo check, nearby input shops |
+| 🌾 **Kisan Mitra (farmer tools)** | Mandi prices, crop recommendations, crop photo check, nearby input shops |
 | 🆘 **SOS** | One-tap emergency with DIGIPIN location sharing |
 | 🌐 **22 Languages** | Every screen translated; replies spoken in the citizen's language |
 
@@ -179,7 +179,7 @@ graph TB
     end
 
     subgraph "Bharat Setu Server (Next.js API)"
-        AGT["/api/agent - Router + 6 Agents"]
+        AGT["/api/agent - Router + 5 Agents"]
         STT["/api/stt - Speech to Text"]
         TTS["/api/call/tts - Text to Speech"]
         DOC["/api/document-assistant"]

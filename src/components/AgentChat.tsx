@@ -29,7 +29,6 @@ const agents: { key: AgentKey; name: string; nameHi: string; icon: string; color
 // Keyword → Agent intent detection for smart routing
 // Includes phonetic/transliterated Hindi variants and common typos
 const AGENT_KEYWORDS: Record<AgentKey, RegExp> = {
-  kisan_mitra: /(crop|fasal|kisan|kisaan|farmer|farming|agriculture|mandi|price|bhav|seed|tractor|subsidy|pm-kisan|fertilizer|pest|soil|harvest|फसल|किसान|मंडी|खेती|बीज|ट्रैक्टर|खाद|मिट्टी|कटाई|ফসল|কৃষক|মন্ডি|চাষ|বীজ|ট্রাক্টর|সার|মাটি|কাটা)/i,
   nagarik_mitra: /(street\s?light|road|sadak|सड़क|paani|pani|पानी|water|bijli|bijlee|बिजली|electric|safai|safaai|सफाई|garbage|kachra|nagar\s?nigam|municipal|birth\s?cert|death\s?cert|property|ration\s?card|rashan|digipin|infrastr|sewage|drain|nalaa|nala|pothole|gadha|complaint|shikayat|shikaayat|शिकायत|pramanpatra|praman\s?patra|प्रमाणपत्र|sampatti|संपत्ति|राशन|sadak|bijli|sewer|light\s?pole|lamp\s?post|জল|পানি|রাস্তা|বিদ্যুৎ|নালা|আবর্জনা|নগর|నీళ్ళు|రోడ్డు|కరెంట్|వీధి|తాగునీరు|தண்ணீர்|சாலை|மின்சாரம்|கால்வாய்|குப்பை|पाणी|रस्ता|वीज|ड्रेनेज|ಕುಡಿಯುವ ನೀರು|ರಸ್ತೆ|ವಿದ್ಯುತ್|ಚರಂಡಿ|ಕಸ|വെള്ളം|റോഡ്|വൈദ്യുതി|ഡ്രൈനേജ്|ਪਾਣੀ|ਸੜਕ|ਬਿਜਲੀ|ਨਾਲਾ)/i,
   swasthya_sahayak: /(hospital|hosptl|aspatal|aspataal|doctor|daktar|doktar|health|helth|স্বাস্থ্য|swasthya|vaccin|vaxin|vaksin|vakcin|tika|teeka|teekaa|टीका|medicin|dawai|dawa|davai|दवाई|ayushman|aayushman|আয়ুষ্মান|ambulance|ambulans|এম্বুলেন্স|blood|khoon|বীমার|bimar|beemar|sick|fever|bukhar|bukhaar|বুখার|covid|pregnan|garbh|গর্ভ|abdm|u-?win|uwin|ilaj|ilaaj|treatment|checkup|check-?up|rog|rogi|bimari|bimaari|দবা|sehat|tablet|injection|clinic|tabiyat|tabeeyat|तबियत|thik\s?nahi?|ठीक नहीं|unwell|not\s?well|not\s?feeling|feeling\s?(sick|ill|bad|unwell|dizzy)|feel\s?(sick|bad|ill|unwell)|i.?m\s+(sick|ill|unwell)|body\s?(pain|ache)|headache|sore\s?throat|high\s?temp|ill\b|feel\s?nahi?|dard|দর্দ|স্বাস্থ্য|ডাক্তার|ওষুধ|অসুস্থ|টিকা|জ্বর|ఆసుపత్రి|డాక్టర్|మందు|జబ్బు|టీకా|జ్వరం|மருத்துவமனை|டாக்டர்|மருந்து|நோய்|தடுப்பூசி|காய்ச்சல்|रुग्णालय|औषध|आजारी|लस|ताप|ಆಸ್ಪತ್ರೆ|ವೈದ್ಯ|ಔಷಧ|ಜ್ವರ|ആശുപത്രി|ഡോക്ടർ|മരുന്ന്|പനി|ਹਸਪਤਾਲ|ਡਾਕਟਰ|ਦਵਾਈ|ਬਿਮਾਰ|eating|khaana|khana|khana\s?nahi|khana\s?nahi?|not\s?eating|loss\s?of\s?appetite|bhookh\s?nahi|bhojan|poop|stool|latrine|motion|loose\s?motion|diarrhea|diarrhoea|daast|dast|दस्त|ulti|ultee|vomit|उल्टी|nausea|ghbrahat|nauzia|digest|digestive|pet\s?kharab|khana\s?nahi\s?pa|peena|drinking\s?problem|pain\s?eating|khana\s?khaane\s?mein|pina|पेट खराब|dysentr|cholera|dehydr|kamzori|weakness|dizziness|chakkar|चक्कर|weight\s?loss|vajan\s?kam|appetite|bhookh|भूख|पीना|खाना|addict|addiction|obsess|craving|paglu|naasha|nasha|नशा|alcohol|smoking|cigaret|drug\s?habit|junk\s?food|diet\s?coke|mental\s?health|anxiety|depress|stress|phobia|aadat|adat|आदत|latt|lat)/i,
   yojana_saathi: /(scheme|skeem|yojana|yojna|योजना|pm[\s-]?kisan|kisan|kisaan|কিষান|subsidy|subsidi|sabsidi|সাবসিডি|awas|aavas|awaas|housing|makan|makaan|মাকান|mgnrega|mnrega|narega|nrega|নরেগা|ujjwala|ujwala|ujala|গ্যাস|gas|fasal\s?bima|crop|fasal|ফসল|enroll|patrata|paatrata|পাত্রতা|eligib|registr|panjikaran|panjikran|পঞ্জিকরণ|welfare|sarkari|government\s?scheme|labh|laabh|pension|ration|ayushman|ayushmann|ayushmaan|pmjay|pm-?jay|আয়ুষ্মান|যোজনা|প্রকল্প|পেনশন|রেশন|ভর্তুকি|কৃষক|పథకం|యోజన|పెన్షన్|రేషన్|సబ్సిడీ|రైతు|திட்டம்|யோஜனை|ஓய்வூதியம்|ரேஷன்|மானியம்|விவசாயி|योजना|पेन्शन|रेशन|शेतकरी|ಯೋಜನೆ|ಪಿಂಚಣಿ|ರೇಷನ್|ರೈತ|പദ്ധതി|പെൻഷൻ|ਯੋਜਨਾ|ਪੈਨਸ਼ਨ|ਰਾਸ਼ਨ|ਕਿਸਾਨ)/i,
@@ -42,9 +41,6 @@ const AGENT_KEYWORDS: Record<AgentKey, RegExp> = {
 function scoreAgentKeywords(normalized: string): Partial<Record<AgentKey, number>> {
   const scores: Partial<Record<AgentKey, number>> = {};
   for (const [agent, pattern] of Object.entries(AGENT_KEYWORDS)) {
-    // Kisan Mitra is a separate agriculture workspace, not one of the five
-    // agents rendered by this chat. Never create an unusable handoff target.
-    if (agent === 'kisan_mitra') continue;
     const matches = normalized.match(new RegExp(pattern, 'gi'));
     if (matches) scores[agent as AgentKey] = matches.length;
   }
@@ -120,11 +116,6 @@ const quickActions: Record<AgentKey, { label: string; query: string }[]> = {
     { label: '🚨 Zero FIR', query: 'zerofir' },
     { label: '⚖️ Free legal aid', query: 'default' },
     { label: '🛡️ Consumer rights', query: 'default' },
-  ],
-  kisan_mitra: [
-    { label: '🌾 Crop diagnosis', query: 'diagnosis' },
-    { label: '📊 Mandi prices', query: 'market' },
-    { label: '🚜 PM-Kisan status', query: 'status' },
   ],
 };
 

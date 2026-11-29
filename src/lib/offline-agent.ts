@@ -76,13 +76,6 @@ const PLAYBOOKS: Record<AgentKey, Playbook[]> = {
       hi: 'PM मुद्रा लोन में छोटे व्यापार के लिए बिना गारंटी ₹10 लाख तक मिलते हैं (शिशु, किशोर, तरुण)।\n1. किसी भी बैंक शाखा या jansamarth.in पर आवेदन करें।\n2. आधार, PAN, व्यापार योजना और बैंक स्टेटमेंट साथ रखें।',
     },
   ],
-  kisan_mitra: [
-    {
-      match: /crop|fasal|फसल|keet|कीट|pest|disease|rog|रोग/i,
-      en: 'For crop disease or pests:\n1. Open Kisan Mitra → Crop Diagnosis and upload a leaf photo.\n2. Call the Kisan Call Centre at 1800-180-1551 (free) for expert advice in your language.',
-      hi: 'फसल रोग या कीट के लिए:\n1. Kisan Mitra → Crop Diagnosis में पत्ती की फोटो डालें।\n2. अपनी भाषा में सलाह के लिए किसान कॉल सेंटर 1800-180-1551 (मुफ्त) पर कॉल करें।',
-    },
-  ],
   vidhi_sahayak: [
     {
       match: /.*/,
@@ -108,10 +101,6 @@ const DEFAULTS: Record<AgentKey, { en: string; hi: string }> = {
   arthik_salahkar: {
     en: 'I can help with bank accounts, UPI problems, loans and fraud. For any fraud call 1930 right away. Never share your OTP or PIN.',
     hi: 'मैं बैंक खाता, UPI समस्या, लोन और धोखाधड़ी में मदद करता हूँ। धोखाधड़ी हो तो तुरंत 1930 पर कॉल करें। OTP या PIN कभी न बताएँ।',
-  },
-  kisan_mitra: {
-    en: 'Kisan Mitra shows mandi prices, crop advice and nearby input shops. Kisan Call Centre: 1800-180-1551.',
-    hi: 'Kisan Mitra में मंडी भाव, फसल सलाह और पास की खाद-बीज दुकानें मिलती हैं। किसान कॉल सेंटर: 1800-180-1551।',
   },
   vidhi_sahayak: {
     en: 'Free legal aid: call 15100 (DLSA). Emergency: 112.',

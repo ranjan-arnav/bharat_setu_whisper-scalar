@@ -92,19 +92,6 @@ Always recommend consulting a qualified lawyer for specific legal matters.`,
     color: '#EF4444',
     icon: 'gavel',
   },
-  kisan_mitra: {
-    name: 'Kisan Mitra (किसान मित्र)',
-    role: 'Agriculture & Farming Agent',
-    systemPrompt: `You are Kisan Mitra, the Agriculture Agent in the Bharat Setu platform.
-You help farmers with:
-- Crop diagnosis and pest management (using computer vision)
-- Real-time Mandi market prices and weather alerts
-- PM-KISAN, KCC, and crop insurance (Fasal Bima)
-- Modern farming techniques and livestock care
-Always be practical, supportive, and use specific regional terminology.`,
-    color: '#22C55E',
-    icon: 'agriculture',
-  },
 };
 
 // Supported languages for Translator

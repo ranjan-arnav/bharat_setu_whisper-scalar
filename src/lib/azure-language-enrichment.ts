@@ -5,8 +5,7 @@ type AgentKey =
   | 'swasthya_sahayak'
   | 'yojana_saathi'
   | 'arthik_salahkar'
-  | 'vidhi_sahayak'
-  | 'kisan_mitra';
+  | 'vidhi_sahayak';
 
 type SourceType = 'grievance' | 'chat_summary';
 
@@ -98,7 +97,8 @@ const ROUTING_RULES: Array<{ agentKey: AgentKey; pattern: RegExp; reason: string
     reason: 'civic infrastructure keywords',
   },
   {
-    agentKey: 'kisan_mitra',
+    // Farming questions go to Yojana Saathi (PM-KISAN, crop insurance, farmer schemes)
+    agentKey: 'yojana_saathi',
     pattern: /crop|farmer|farming|mandi|seed|tractor|fertilizer|harvest|soil|pesticide|kisan/i,
     reason: 'agricultural keywords',
   },
