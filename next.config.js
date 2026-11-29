@@ -46,7 +46,10 @@ const nextConfig = {
     ignoreDuringBuilds: true,
   },
   images: {
-    domains: ['lh3.googleusercontent.com'],
+    // Only a few small static images (logo, avatars, previews): serve them as-is
+    // so the standalone/Docker build does not need the native `sharp` package.
+    unoptimized: true,
+    remotePatterns: [{ protocol: 'https', hostname: 'lh3.googleusercontent.com' }],
   },
 };
 

@@ -302,8 +302,14 @@ def classify():
     if not text:
         return jsonify({"error": "empty text"}), 400
 
-    pred = model.predict([text])[0]
-    proba = model.predict_proba([text])[0]
+    if model is None:
+        return jsonify({"agent": None, "confidence": 0, "scores": {}, "error": "model not loaded"})
+    try:
+        pred = model.predict([text])[0]
+        proba = model.predict_proba([text])[0]
+    except Exception as exc:  # e.g. model/library version mismatch — app falls back to keyword rules
+        app.logger.warning("classify failed: %s", exc)
+        return jsonify({"agent": None, "confidence": 0, "scores": {}, "error": "classifier unavailable"})
     classes = model.classes_
     scores = dict(zip(classes, [round(float(p), 4) for p in proba]))
     conf = round(float(max(proba)), 4)

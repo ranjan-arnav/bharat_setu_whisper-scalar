@@ -1763,8 +1763,12 @@ async function classifyAgentLocal(message: string): Promise<AgentKey | null> {
     // The fallback model is prone to choosing Swasthya for short or generic
     // messages (for example, "hello"). Never hand off without a matching
     // domain signal in the actual request text.
-    if (!VALID_AGENTS.includes(agent) || !hasSignalForAgent(message, agent)) return null;
-    return data.confidence >= 0.55 ? agent : null;
+    if (!VALID_AGENTS.includes(agent)) return null;
+    if (hasSignalForAgent(message, agent)) return data.confidence >= 0.55 ? agent : null;
+    // No keyword match: trust only a very confident prediction on a real
+    // sentence (short greetings like "hello" stay where they are).
+    const words = message.trim().split(/\s+/).filter(Boolean).length;
+    return data.confidence >= 0.85 && words >= 3 ? agent : null;
   } catch {
     console.warn('[LOCAL] classifier unavailable');
     return null;
