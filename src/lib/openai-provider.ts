@@ -1,5 +1,5 @@
 import 'server-only';
-import { getAiProvider, getFallbackProviders, getGeminiKey, type AiProvider } from '@/lib/ai-env';
+import { coolKey, getAiProvider, getGeminiKey, getProviderChain, keysInOrder, type AiProvider } from '@/lib/ai-env';
 
 // Model names are resolved per provider; these markers mean "use the default".
 export const OPENAI_MODEL = '__default__';
@@ -84,10 +84,24 @@ function resolveModels(provider: AiProvider) {
   return pending;
 }
 
+/**
+ * After a failed call, rest the key: for the provider's Retry-After time on a
+ * rate limit (default 60 s), 30 min if the key itself was rejected.
+ */
+function restKey(provider: AiProvider, response: Response) {
+  console.warn(`[AI] ${provider.kind} key …${provider.key.slice(-4)} failed (${response.status}); trying the next key`);
+  if (response.status === 429) {
+    const retryAfter = Number(response.headers.get('retry-after'));
+    coolKey(provider.kind, provider.key, Number.isFinite(retryAfter) && retryAfter > 0 ? retryAfter * 1000 : 60_000);
+  } else if (response.status === 401 || response.status === 403) {
+    coolKey(provider.kind, provider.key, 30 * 60_000);
+  }
+}
+
 /** Groq / Gemini: OpenAI-compatible Chat Completions. */
 async function generateChatCompatible(provider: AiProvider, input: string | InputMessage[], options: {
   instructions?: string; model?: string; maxOutputTokens?: number; json?: boolean; timeoutMs?: number;
-}): Promise<string> {
+}, lastResort = true): Promise<string> {
   const source = typeof input === 'string' ? [{ role: 'user' as const, content: input }] : input;
   let hasImage = false;
   const messages: Array<{ role: string; content: any }> = [];
@@ -115,7 +129,10 @@ async function generateChatCompatible(provider: AiProvider, input: string | Inpu
     ...(options.json ? { response_format: { type: 'json_object' } } : {}),
   });
   let response: Response | null = null;
-  for (let attempt = 0; attempt < 3; attempt += 1) {
+  // With more keys to try, a rate-limited key is rested and the next key takes
+  // over at once; the last key in the chain waits and retries instead.
+  const attempts = lastResort ? 3 : 1;
+  for (let attempt = 0; attempt < attempts; attempt += 1) {
     response = await fetch(`${provider.baseUrl}/chat/completions`, {
       method: 'POST',
       headers: { Authorization: `Bearer ${provider.key}`, 'Content-Type': 'application/json' },
@@ -123,8 +140,9 @@ async function generateChatCompatible(provider: AiProvider, input: string | Inpu
       signal: AbortSignal.timeout(options.timeoutMs || 45000),
     });
     if (response.ok || (response.status !== 429 && response.status !== 503)) break;
-    await new Promise((resolve) => setTimeout(resolve, (attempt + 1) * 900));
+    if (attempt + 1 < attempts) await new Promise((resolve) => setTimeout(resolve, (attempt + 1) * 900));
   }
+  if (response && !response.ok) restKey(provider, response);
   if (!response || !response.ok) {
     const raw = await response?.json().catch(() => ({}));
     const failure = Array.isArray(raw) ? raw[0] : raw;
@@ -171,17 +189,22 @@ export async function generateOpenAI(input: string | InputMessage[], options: {
     options = { ...options, instructions: undefined };
   }
   if (provider.kind === 'groq' || provider.kind === 'gemini') {
-    try {
-      return await generateChatCompatible(provider, input, options);
-    } catch (error) {
-      // Free tiers rate-limit: fail over to the other free provider if configured.
-      for (const alt of getFallbackProviders(provider.kind)) {
-        try {
-          return await generateChatCompatible(alt, input, options);
-        } catch { /* try next */ }
+    // Free tiers rate-limit per key: go through every configured key, primary
+    // provider first, each pool in round-robin order (see getProviderChain).
+    const chain = getProviderChain(provider.kind);
+    let firstError: unknown = null;
+    let timedOut: AiProvider['kind'] | null = null;
+    for (let i = 0; i < chain.length; i += 1) {
+      // A timeout means the provider is slow, not the key: skip its other keys.
+      if (chain[i].kind === timedOut) continue;
+      try {
+        return await generateChatCompatible(chain[i], input, options, i === chain.length - 1);
+      } catch (error) {
+        if (!firstError) firstError = error;
+        if (error instanceof Error && (error.name === 'TimeoutError' || error.name === 'AbortError')) timedOut = chain[i].kind;
       }
-      throw error;
     }
+    throw firstError || new Error('AI key not set');
   }
   if (BRIDGE_ENABLED) {
     const messages: Array<{ role: 'system' | 'user' | 'assistant'; content: any }> = [];
@@ -274,26 +297,36 @@ export async function generateOpenAI(input: string | InputMessage[], options: {
 
 /** Gemini can transcribe audio through generateContent (used when no Whisper is available). */
 async function transcribeWithGemini(file: Blob, prompt?: string): Promise<string> {
-  const key = getGeminiKey();
-  if (!key) throw new Error('Gemini key not set');
-  const models = await resolveModels({ kind: 'gemini', key, baseUrl: 'https://generativelanguage.googleapis.com/v1beta/openai', model: 'gemini-2.5-flash-lite', visionModel: 'gemini-2.5-flash-lite', transcriptionModel: '' });
+  const keys = keysInOrder('gemini');
+  if (!keys.length) throw new Error('Gemini key not set');
   const bytes = Buffer.from(await file.arrayBuffer()).toString('base64');
   const mime = (file.type || 'audio/webm').split(';')[0];
-  const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${models.chat}:generateContent`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
-    body: JSON.stringify({
-      contents: [{ role: 'user', parts: [
-        { inline_data: { mime_type: mime, data: bytes } },
-        { text: `Transcribe this speech exactly, in its original language and script. Output only the transcript.${prompt ? ` ${prompt}` : ''}` },
-      ] }],
-      generationConfig: { temperature: 0 },
-    }),
-    signal: AbortSignal.timeout(60000),
-  });
-  if (!response.ok) throw new Error(`Gemini transcription failed (${response.status})`);
-  const data = await response.json();
-  return String(data?.candidates?.[0]?.content?.parts?.map((p: { text?: string }) => p.text || '').join('') || '').trim();
+  let lastStatus = 0;
+  for (const key of keys) {
+    const base: AiProvider = { kind: 'gemini', key, baseUrl: 'https://generativelanguage.googleapis.com/v1beta/openai', model: 'gemini-2.5-flash-lite', visionModel: 'gemini-2.5-flash-lite', transcriptionModel: '' };
+    const models = await resolveModels(base);
+    const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${models.chat}:generateContent`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
+      body: JSON.stringify({
+        contents: [{ role: 'user', parts: [
+          { inline_data: { mime_type: mime, data: bytes } },
+          { text: `Transcribe this speech exactly, in its original language and script. Output only the transcript.${prompt ? ` ${prompt}` : ''}` },
+        ] }],
+        generationConfig: { temperature: 0 },
+      }),
+      signal: AbortSignal.timeout(60000),
+    });
+    if (response.ok) {
+      const data = await response.json();
+      return String(data?.candidates?.[0]?.content?.parts?.map((p: { text?: string }) => p.text || '').join('') || '').trim();
+    }
+    lastStatus = response.status;
+    restKey(base, response);
+    // Only a key problem (rate limit / rejected key) is worth trying the next key for.
+    if (![401, 403, 429].includes(response.status)) break;
+  }
+  throw new Error(`Gemini transcription failed (${lastStatus})`);
 }
 
 /** True when any server speech-to-text route is configured. */
@@ -305,24 +338,33 @@ export async function transcribeOpenAI(file: Blob, name = 'audio.m4a', prompt?: 
   const provider = getAiProvider();
   let whisperError: unknown = null;
   if (provider.transcriptionModel && provider.key) {
-    try {
-      const form = new FormData();
-      form.append('model', (await resolveModels(provider)).stt || provider.transcriptionModel);
-      form.append('file', file, name);
-      if (prompt) form.append('prompt', prompt.slice(0, 800));
-      const response = await fetch(`${provider.baseUrl}/audio/transcriptions`, {
-        method: 'POST', headers: { Authorization: `Bearer ${provider.key}` }, body: form,
-        signal: AbortSignal.timeout(60000),
-      });
-      if (!response.ok) {
-        const failure = await response.json().catch(() => ({}));
-        const code = failure?.error?.code || failure?.error?.type || 'unknown';
-        throw new Error(`${provider.kind} transcription failed (${response.status}, ${code})`);
+    // Groq: every Whisper key in round-robin order; OpenAI: its one key.
+    const keys = provider.kind === 'groq' ? keysInOrder('groq') : [provider.key];
+    for (const key of keys) {
+      const current = { ...provider, key };
+      try {
+        const form = new FormData();
+        form.append('model', (await resolveModels(current)).stt || provider.transcriptionModel);
+        form.append('file', file, name);
+        if (prompt) form.append('prompt', prompt.slice(0, 800));
+        const response = await fetch(`${provider.baseUrl}/audio/transcriptions`, {
+          method: 'POST', headers: { Authorization: `Bearer ${key}` }, body: form,
+          signal: AbortSignal.timeout(60000),
+        });
+        if (!response.ok) {
+          restKey(current, response);
+          const failure = await response.json().catch(() => ({}));
+          const code = failure?.error?.code || failure?.error?.type || 'unknown';
+          whisperError = new Error(`${provider.kind} transcription failed (${response.status}, ${code})`);
+          if (![401, 403, 429].includes(response.status)) break;
+          continue;
+        }
+        const result = await response.json();
+        return String(result.text || '').trim();
+      } catch (error) {
+        whisperError = error;
+        break;
       }
-      const result = await response.json();
-      return String(result.text || '').trim();
-    } catch (error) {
-      whisperError = error;
     }
   }
   if (getGeminiKey()) return transcribeWithGemini(file, prompt);
