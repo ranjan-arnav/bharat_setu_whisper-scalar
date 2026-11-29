@@ -105,7 +105,7 @@ Requires Node.js 22+ and Python 3.11 (for the classifier).
 
 ---
 
-## 🗣️ How It Works
+## 🔊 How It Works
 
 ```mermaid
 sequenceDiagram
@@ -167,7 +167,7 @@ sequenceDiagram
 
 ---
 
-## 🏗️ Architecture
+## 🧩 Architecture
 
 ```mermaid
 graph TB
@@ -251,7 +251,7 @@ graph LR
 
 ---
 
-## 🛠️ Tech Stack
+## 🧰 Tech Stack
 
 | Layer | Technology |
 |---|---|
