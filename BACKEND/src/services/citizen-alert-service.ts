@@ -1,6 +1,32 @@
 import { randomUUID } from 'crypto';
+import { mkdir, readFile, writeFile } from 'fs/promises';
 import { getBackendContainer } from '../cosmos-backend';
+import { dataDir } from '../data-dir';
 import { BackendHttpError } from './backend-errors';
+
+// Without Cosmos DB (Docker, Vercel, local runs) alerts are kept in a local
+// file, so an alert an officer sends really reaches the citizen app.
+const localAlertsPath = dataDir('citizen-alerts.json');
+
+type StoredAlert = {
+  id: string; title: string; message: string; category: string; priority: string; targetWard: string;
+  source: string; channel: string; protocolId?: string; status: string; stats: { estimatedReach: number };
+  createdAt: number; expiresAt: number;
+};
+
+async function readLocalAlerts(): Promise<StoredAlert[]> {
+  try {
+    const saved = JSON.parse(await readFile(localAlertsPath, 'utf8'));
+    return Array.isArray(saved) ? saved : [];
+  } catch {
+    return [];
+  }
+}
+
+async function writeLocalAlerts(alerts: StoredAlert[]) {
+  await mkdir(dataDir(), { recursive: true });
+  await writeFile(localAlertsPath, JSON.stringify(alerts.slice(0, 200), null, 2), 'utf8');
+}
 
 const ALERT_TYPE = 'citizenAlert';
 
@@ -57,16 +83,22 @@ export async function getCitizenAlerts(params: {
   sinceHours?: number;
 }) {
   const container = await getBackendContainer('citizenAlerts');
+  const limit = normalizeLimit(params.limitRaw, 8, 50);
   if (!container) {
-    return {
-      count: 0,
-      unreadCount: 0,
-      generatedAt: Date.now(),
-      alerts: [],
-    };
+    const now = Date.now();
+    const hours = typeof params.sinceHours === 'number' && Number.isFinite(params.sinceHours) ? Math.max(1, Math.min(720, Math.floor(params.sinceHours))) : 72;
+    const ward = typeof params.ward === 'string' ? params.ward.trim() : '';
+    const category = typeof params.category === 'string' ? params.category.trim() : '';
+    const alerts = (await readLocalAlerts())
+      .filter((a) => a.createdAt >= now - hours * 3600000)
+      .filter((a) => !ward || a.targetWard === 'all' || a.targetWard === ward)
+      .filter((a) => !category || category === 'all' || a.category === category || a.category === 'civic')
+      .filter((a) => params.includeExpired || (a.expiresAt >= now && a.status === 'active'))
+      .sort((a, b) => b.createdAt - a.createdAt)
+      .slice(0, limit);
+    return { count: alerts.length, unreadCount: alerts.length, generatedAt: now, alerts };
   }
 
-  const limit = normalizeLimit(params.limitRaw, 8, 50);
   const ward = typeof params.ward === 'string' ? params.ward.trim() : '';
   const category = typeof params.category === 'string' ? params.category.trim() : '';
   const includeExpired = Boolean(params.includeExpired);
@@ -171,6 +203,8 @@ export async function createCitizenAlert(body: Record<string, unknown>) {
   };
 
   if (mockMode) {
+    const alerts = await readLocalAlerts();
+    await writeLocalAlerts([item as unknown as StoredAlert, ...alerts]);
     return {
       success: true,
       estimatedReach,

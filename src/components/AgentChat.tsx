@@ -13,6 +13,7 @@ import { startAzureSttCapture, type WebSttSession } from '@/lib/web-stt';
 import { buildBackendUserId, buildConversationId } from '@/lib/backend-identity';
 import { toSpeechText } from '@/lib/speech-text';
 import { translateUi } from '@/lib/i18n/runtime';
+import { isCancel, isNo, isSubmit, isYes } from '@/lib/voice-answers';
 import { scheduleDemoProgress } from '@/lib/demo-progress';
 import { isEligibilityQuestion, matchSchemes, parseAge, parseBpl, parseIncome, parseOccupation, type EligibilityAnswers } from '@/lib/scheme-match';
 import { actionFormType, civicCategory, isCivicComplaintRequest, isConversationAboutIdentity, isConversationContinuation } from '@/lib/agent-intents';
@@ -214,6 +215,13 @@ export default function AgentChat({ onClose }: { onClose: () => void }) {
   const [isAnalyzing, setIsAnalyzing] = useState(false);
   const [ttsEnabled, setTtsEnabled] = useState(true); // voice-first: replies are spoken by default
   const [isSpeaking, setIsSpeaking] = useState(false);
+  // Hands-free: once the citizen has spoken, listen again after each spoken
+  // reply so the conversation continues without tapping.
+  const [handsFree, setHandsFree] = useState(false);
+  const handsFreeRef = useRef(false);
+  useEffect(() => { handsFreeRef.current = handsFree; }, [handsFree]);
+  // Which form field the next spoken answer fills (e.g. "location").
+  const voiceFieldRef = useRef<string | null>(null);
   const [isCallHandoffing, setIsCallHandoffing] = useState(false);
   const sendMessageRef = useRef<(text: string, demoKey?: string, skipAutoTrack?: boolean, skipAddUserMsg?: boolean) => Promise<void>>();
   const messagesEndRef = useRef<HTMLDivElement>(null);
@@ -447,8 +455,14 @@ export default function AgentChat({ onClose }: { onClose: () => void }) {
     const sendPendingVoice = () => {
       const voiceText = useAppStore.getState().lastTranscript;
       if (voiceText) {
-        useAppStore.getState().setTranscript('');
-        welcomeTimer = setTimeout(() => sendMessage(voiceText), 400);
+        setHandsFree(true);
+        // Clear the pending text only when it is actually sent, so a cancelled
+        // timer (effect re-run) cannot drop the citizen's request.
+        welcomeTimer = setTimeout(() => {
+          if (useAppStore.getState().lastTranscript !== voiceText) return;
+          useAppStore.getState().setTranscript('');
+          sendMessage(voiceText);
+        }, 400);
       }
     };
 
@@ -769,8 +783,9 @@ export default function AgentChat({ onClose }: { onClose: () => void }) {
         category,
       });
       lastComplaintTranscriptRef.current = text;
+      voiceFieldRef.current = 'location';
       const lang = (state.userProfile.language || 'hi').split(/[-_]/)[0];
-      const confirmText = `${translateUi(lang, 'You want to report a {issue} problem. Is that right?').replace('{issue}', translateUi(lang, category))} ${translateUi(lang, 'Which area is it in? You can also share a photo. Check the form below and submit — a reference ID will appear after it is saved.')}`;
+      const confirmText = `${translateUi(lang, 'Your complaint is about')}: ${translateUi(lang, category)}. ${translateUi(lang, 'Which area is it in? You can also share a photo. Check the form below and submit — a reference ID will appear after it is saved.')}`;
       addMessage(currentAgent, {
         id: `sys-form-${Date.now()}`,
         role: 'system',
@@ -1195,41 +1210,128 @@ export default function AgentChat({ onClose }: { onClose: () => void }) {
 
   sendMessageRef.current = sendMessage;
 
+  /** Spoken answers while a form is open fill the form instead of chatting. */
+  const handleFormSpeech = (text: string) => {
+    const form = useAppStore.getState().activeForm;
+    if (!form) return false;
+    const lang = (useAppStore.getState().userProfile.language || 'hi').split(/[-_]/)[0];
+    const data = { ...useAppStore.getState().formData } as Record<string, string>;
+    if (isCancel(text)) {
+      setActiveForm(null); setFormData({}); formFilesRef.current = {}; voiceFieldRef.current = null;
+      void speakText(translateUi(lang, 'Okay, I have closed the form.'));
+      return true;
+    }
+    const fillable = form.fields.filter((f) => f.inputType !== 'file' && f.inputType !== 'checkboxGroup');
+    const asked = voiceFieldRef.current;
+    const askedField = fillable.find((f) => f.name === asked);
+    // "Is that right?" answered with yes / no while a field is being asked.
+    if (askedField && isYes(text)) {
+      void speakText(`${translateUi(lang, 'Please tell me')}: ${translateUi(lang, askedField.label)}`);
+      return true;
+    }
+    if (isNo(text)) {
+      setActiveForm(null); setFormData({}); formFilesRef.current = {}; voiceFieldRef.current = null;
+      void speakText(translateUi(lang, 'Okay, I will not file it. Please tell me again what you need.'));
+      return true;
+    }
+    if (!asked && isSubmit(text)) {
+      if (isFormSubmittable(form, data)) { void submitActiveForm(); return true; }
+      const missing = fillable.find((f) => f.required && !String(data[f.name] || '').trim());
+      if (missing) {
+        voiceFieldRef.current = missing.name;
+        void speakText(`${translateUi(lang, 'Please tell me')}: ${translateUi(lang, missing.label)}`);
+        return true;
+      }
+    }
+    const field = fillable.find((f) => f.name === asked)
+      || fillable.find((f) => f.required && !String(data[f.name] || '').trim());
+    if (!field) {
+      void speakText(translateUi(lang, 'Say submit to file it, or cancel to close the form.'));
+      return true;
+    }
+    // Choice fields take the closest spoken option.
+    const value = field.options?.length
+      ? (field.options.find((o) => text.toLowerCase().includes(o.toLowerCase())) || field.options.find((o) => o.toLowerCase().includes(text.toLowerCase())) || '')
+      : text;
+    if (!value) {
+      void speakText(`${translateUi(lang, 'Please choose one of these')}: ${(field.options || []).map((o) => translateUi(lang, o)).join(', ')}`);
+      return true;
+    }
+    data[field.name] = value;
+    setFormData(data);
+    const next = fillable.find((f) => f.required && f.name !== field.name && !String(data[f.name] || '').trim());
+    voiceFieldRef.current = next ? next.name : null;
+    const heard = `${translateUi(lang, field.label)}: ${value}.`;
+    void speakText(next
+      ? `${heard} ${translateUi(lang, 'Now tell me')}: ${translateUi(lang, next.label)}`
+      : `${heard} ${translateUi(lang, 'Say submit to file it, or tap Submit. You can also say a correction.')}`);
+    return true;
+  };
+
+  const sayMicProblem = (message: string) => {
+    const lang = (useAppStore.getState().userProfile.language || 'hi').split(/[-_]/)[0];
+    const text = /denied|permission|not-allowed/i.test(message)
+      ? translateUi(lang, 'Microphone access is blocked. Allow it in your browser settings, or type your message.')
+      : /not supported/i.test(message)
+        ? translateUi(lang, 'Voice input is not supported in this browser. Please use Chrome or Edge, or type your message.')
+        : translateUi(lang, "I'm not sure I heard that correctly. Please repeat it, edit the text or type your request.");
+    const agentKey = useAppStore.getState().activeAgent;
+    addMessage(agentKey, { id: `sys-mic-${Date.now()}`, role: 'system', content: text, timestamp: Date.now(), agentKey });
+    void speakText(text);
+  };
+
+  /** Listen once. `auto` = hands-free turn started by the app, not a tap. */
+  const listenOnce = useCallback(async (auto = false) => {
+    if (sttSessionRef.current) return;
+    stopSpeaking();
+    try {
+      const lang = useAppStore.getState().userProfile.language || 'hi';
+      const session = await startAzureSttCapture(lang, auto ? 6000 : 7000);
+      sttSessionRef.current = session;
+      setIsListening(true);
+      const text = (await session.done).trim();
+      if (!text) {
+        // Silence after a hands-free turn: stop listening until the next tap.
+        if (auto) setHandsFree(false);
+        return;
+      }
+      setHandsFree(true);
+      if (handleFormSpeech(text)) return;
+      setInput(text);
+      sendMessage(text);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Voice capture failed.';
+      if (message !== 'cancelled') {
+        setHandsFree(false);
+        // Silence after a hands-free turn just ends hands-free mode quietly.
+        if (!(auto && /no speech/i.test(message))) sayMicProblem(message);
+      }
+    } finally {
+      sttSessionRef.current = null;
+      setIsListening(false);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sendMessage, stopSpeaking]);
+
   const handleVoiceToggle = useCallback(async () => {
     if (isListening) {
       sttSessionRef.current?.stop();
       return;
     }
+    await listenOnce(false);
+  }, [isListening, listenOnce]);
 
-    try {
-      const lang = useAppStore.getState().userProfile.language || 'hi';
-      const session = await startAzureSttCapture(lang, 7000);
-      sttSessionRef.current = session;
-      setIsListening(true);
-
-      session.done
-        .then((spokenText) => {
-          const text = spokenText.trim();
-          if (!text) return;
-          setInput(text);
-          sendMessage(text);
-        })
-        .catch((error) => {
-          const message = error instanceof Error ? error.message : 'Voice capture failed.';
-          if (message !== 'cancelled') {
-            alert(message);
-          }
-        })
-        .finally(() => {
-          sttSessionRef.current = null;
-          setIsListening(false);
-        });
-    } catch (error) {
-      const message = error instanceof Error ? error.message : t('voiceNotSupportedInBrowser', 'Voice not supported in this browser.');
-      alert(message);
-      setIsListening(false);
-    }
-  }, [isListening, sendMessage, t]);
+  // Hands-free turn: when a spoken reply ends, listen for the next answer.
+  const wasSpeakingRef = useRef(false);
+  useEffect(() => {
+    const was = wasSpeakingRef.current;
+    wasSpeakingRef.current = isSpeaking;
+    if (!was || isSpeaking || !handsFreeRef.current) return;
+    const timer = setTimeout(() => {
+      if (handsFreeRef.current && !sttSessionRef.current && !isTyping) void listenOnce(true);
+    }, 350);
+    return () => clearTimeout(timer);
+  }, [isSpeaking, isTyping, listenOnce]);
 
   useEffect(() => {
     return () => {
@@ -2158,6 +2260,18 @@ export default function AgentChat({ onClose }: { onClose: () => void }) {
             <button onClick={() => { setAttachedPreview(null); setAttachedAnalysis(null); }} className="p-1 hover:bg-slate-200 dark:hover:bg-white/10 rounded-lg">
               <span className="material-symbols-outlined text-slate-600 dark:text-gray-400 text-base">close</span>
             </button>
+          </div>
+        )}
+        {handsFree && (
+          <div className="flex items-center justify-between gap-2 mb-2 px-3 py-1.5 rounded-xl bg-[#138808]/10 border border-[#138808]/20">
+            <span className="text-[11px] font-bold text-[#0d5c06] dark:text-green-300 flex items-center gap-1">
+              <span className={`material-symbols-outlined text-[14px] ${isListening ? 'animate-pulse text-red-500' : ''}`}>{isListening ? 'mic' : 'record_voice_over'}</span>
+              {isListening ? t('Listening — speak now', 'Listening — speak now') : t('Hands-free: I will listen after each reply', 'Hands-free: I will listen after each reply')}
+            </span>
+            <button
+              onClick={() => { setHandsFree(false); sttSessionRef.current?.cancel(); }}
+              className="text-[11px] font-bold text-slate-600 dark:text-gray-300 px-2 py-0.5 rounded-lg bg-white/70 dark:bg-white/10"
+            >{t('Stop', 'Stop')}</button>
           </div>
         )}
         <div className="flex items-center gap-2">

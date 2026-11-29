@@ -27,6 +27,7 @@ export interface TrackedItem {
   location?: string;        // landmark / address given by the citizen
   department?: string;      // department the request was routed to
   demo?: boolean;           // prototype record — labelled "Demo" in Track
+  officerMessage?: string;  // message from the office, shown and read aloud in Track
 }
 
 export interface EmergencyContact {

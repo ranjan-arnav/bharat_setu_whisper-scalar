@@ -6,6 +6,7 @@ import { FlagStripe, AshokaChakra } from '@/components/ui/GoiElements';
 import { useTranslation } from '@/lib/i18n/useTranslation';
 import { startAzureSttCapture, type WebSttSession } from '@/lib/web-stt';
 import { speak, stopSpeaking } from '@/lib/speak';
+import { isNo, isYes } from '@/lib/voice-answers';
 
 // ── Language options for STT ────────────────────────────────────────────────
 // Covers all 22 scheduled languages supported in onboarding
@@ -48,7 +49,7 @@ const INTENT_DEFS: { keywords: string[]; agent: AgentKey; topic: string }[] = [
   {
     keywords: [
       // Transliterated
-      'pani', 'water', 'nala', 'nahar', 'pipe', 'leak', 'jal', 'sewage', 'drain', 'drainage',
+      'pani', 'paani', 'water', 'nala', 'naali', 'nahar', 'pipe', 'leak', 'jal', 'sewage', 'drain', 'drainage', 'tanker',
       // Devanagari (Hindi)
       'पानी', 'नाला', 'जल', 'नाली', 'सीवर', 'पाइप',
       // Other scripts
@@ -58,6 +59,7 @@ const INTENT_DEFS: { keywords: string[]; agent: AgentKey; topic: string }[] = [
   },
   {
     keywords: [
+      'gaddha', 'gadda', 'gaddhe',
       // Transliterated
       'sadak', 'road', 'pothole', 'garha', 'gadha', 'sarak', 'gutter', 'path',
       // Devanagari
@@ -68,6 +70,7 @@ const INTENT_DEFS: { keywords: string[]; agent: AgentKey; topic: string }[] = [
   },
   {
     keywords: [
+      'khamba', 'batti', 'current nahi', 'light nahi',
       // Transliterated
       'bijli', 'light', 'electricity', 'current', 'streetlight', 'lamp', 'power cut', 'blackout',
       // Devanagari
@@ -181,6 +184,11 @@ const INTENT_DEFS: { keywords: string[]; agent: AgentKey; topic: string }[] = [
   },
 ];
 
+// "What happened to my complaint?" → open Track (it reads the status aloud).
+const TRACK_RE = /\b(track|status|kya hua|kahan tak|kab tak|update)\b[^.]*\b(complaint|request|application|shikayat|case|aavedan|arzi)\b|\b(complaint|shikayat|application|request|aavedan|arzi)\b[^.]*\b(status|kya hua|kahan tak|kab tak|update)\b|शिकायत का क्या|शिकायत कहाँ|आवेदन की स्थिति|आवेदन का क्या|मेरी शिकायत की स्थिति/i;
+// Emergency words → ask before opening SOS (never trigger it by mistake).
+const SOS_RE = /\b(bachao|bachaao|help me|save me|emergency|accident|sos|police bulao|ambulance bulao|aag lagi)\b|बचाओ|बचाइए|दुर्घटना|आपातकाल|एम्बुलेंस बुलाओ|पुलिस बुलाओ|आग लगी/i;
+
 /** Score all intents â€” best cumulative keyword hit count wins */
 function scoreIntents(text: string) {
   const lower = text.toLowerCase();
@@ -223,6 +231,9 @@ export default function VoiceAssistant({
   const [unclear, setUnclear] = useState(false);
 
   const sttSessionRef = useRef<WebSttSession | null>(null);
+  // Hands-free answer to "Is that right?"
+  const answerSessionRef = useRef<WebSttSession | null>(null);
+  const [awaitingAnswer, setAwaitingAnswer] = useState(false);
 
   // Animated waveform bars (re-randomised each time listening starts)
   const waveHeights = useMemo(
@@ -244,6 +255,7 @@ export default function VoiceAssistant({
   }, [countdown]);
 
   const startListening = useCallback(() => {
+    answerSessionRef.current?.cancel();
     stopSpeaking(); // don't let the assistant's own voice reach the microphone
     setListening(true);
     setLocalTranscript('');
@@ -298,11 +310,46 @@ export default function VoiceAssistant({
     if (!detectedIntent) return;
     const question = t('confirmIntentQuestion', 'You want help with {topic}. Is that right?')
       .replace('{topic}', t(detectedIntent.topic, detectedIntent.topic));
-    void speak(question, language);
+    const intent = detectedIntent;
+    let cancelled = false;
+    void speak(question, language).then(() => {
+      if (!cancelled) void listenForAnswer(intent);
+    });
+    return () => { cancelled = true; answerSessionRef.current?.cancel(); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [detectedIntent]);
 
+  // Listen once for the answer: "yes" opens the helper, "no" asks again, and
+  // anything longer is treated as a new or corrected request. Buttons still work.
+  const listenForAnswer = async (intent: { agent: AgentKey; topic: string }) => {
+    let said = '';
+    try {
+      const session = await startAzureSttCapture(language, 6000);
+      answerSessionRef.current = session;
+      setAwaitingAnswer(true);
+      said = (await session.done).trim();
+    } catch {
+      return; // mic unavailable or cancelled by a tap
+    } finally {
+      answerSessionRef.current = null;
+      setAwaitingAnswer(false);
+    }
+    if (!said) return;
+    if (isYes(said)) { goToAgent(intent.agent); return; }
+    if (isNo(said)) {
+      const msg = t('Okay. Please tell me again what you need.', 'Okay. Please tell me again what you need.');
+      setDetectedIntent(null);
+      setStatusMsg(msg);
+      await speak(msg, language);
+      startListening();
+      return;
+    }
+    setLocalTranscript(said);
+    void processTranscript(said);
+  };
+
   const startEditing = () => {
+    answerSessionRef.current?.cancel();
     stopSpeaking();
     setDraft(transcript);
     setEditing(true);
@@ -331,8 +378,44 @@ export default function VoiceAssistant({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [listening]);
 
+  /** Ask a yes/no question aloud and listen once for the answer. */
+  const askYesNo = async (question: string): Promise<boolean | null> => {
+    setStatusMsg(question);
+    await speak(question, language);
+    let said = '';
+    try {
+      const session = await startAzureSttCapture(language, 6000);
+      answerSessionRef.current = session;
+      setAwaitingAnswer(true);
+      said = (await session.done).trim();
+    } catch {
+      return null;
+    } finally {
+      answerSessionRef.current = null;
+      setAwaitingAnswer(false);
+    }
+    if (isYes(said)) return true;
+    if (isNo(said)) return false;
+    return null;
+  };
+
   // ── Classification: instant local → optional API refinement ─────────────
   const processTranscript = async (text: string, routingHint?: string) => {
+    // Emergency: confirm, then open SOS. "No" carries on as a normal request.
+    if (SOS_RE.test(text)) {
+      const yes = await askYesNo(t('Do you need emergency help right now? Say yes to open SOS.', 'Do you need emergency help right now? Say yes to open SOS.'));
+      if (yes) { setStatusMsg(''); useAppStore.getState().setOverlay('sos-active'); return; }
+      setStatusMsg('');
+    }
+    // "What happened to my complaint?" → Track reads out each request's status.
+    if (TRACK_RE.test(text)) {
+      const msg = t('Opening your requests. I will read out their status.', 'Opening your requests. I will read out their status.');
+      setStatusMsg(msg);
+      await speak(msg, language);
+      useAppStore.getState().clearTrackBadge();
+      useAppStore.getState().setOverlay('track');
+      return;
+    }
     setProcessing(true);
     setUnclear(false);
     setEditing(false);
@@ -436,6 +519,7 @@ export default function VoiceAssistant({
 
   const goToAgent = (agent: AgentKey) => {
     setCountdown(null);
+    answerSessionRef.current?.cancel();
     stopSpeaking();
     onOpenChat(agent);
   };
@@ -688,6 +772,12 @@ export default function VoiceAssistant({
                 <p className="text-xs font-bold text-slate-700 dark:text-gray-200 mt-2">
                   {t('confirmIntentQuestion', 'You want help with {topic}. Is that right?').replace('{topic}', t(detectedIntent.topic, detectedIntent.topic))}
                 </p>
+                {awaitingAnswer && (
+                  <p className="text-[11px] font-bold text-red-500 mt-1.5 flex items-center gap-1">
+                    <span className="material-symbols-outlined text-[14px] animate-pulse">mic</span>
+                    {t('I am listening. Say yes or no.', 'I am listening. Say yes or no.')}
+                  </p>
+                )}
               </div>
             )}
 

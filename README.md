@@ -160,12 +160,15 @@ sequenceDiagram
 | 📍 **Track** | All requests with status, department, location and date; updates are read aloud |
 | 🌾 **Kisan Mitra (farmer tools)** | Mandi prices, crop recommendations, crop photo check, nearby input shops |
 | 🆘 **SOS** | One-tap emergency with DIGIPIN location sharing |
+| 🗣️ **Hands-free** | Answer *"Is that right?"* by voice, then keep talking: the app listens again after each spoken reply. Forms are filled by voice (*"ward 7, near the school"*, then *"submit"*) |
+| 📣 **Hears the office** | Public alerts and messages from officers are read aloud in the citizen's language; *"meri shikayat ka kya hua?"* opens Track and reads the status; emergency words ask before opening SOS |
 | 🌐 **22 Languages** | Every screen translated; replies spoken in the citizen's language |
 
 ### 🏛️ Officer Dashboard
 
 | Feature | What it does |
 |---|---|
+| 🎙️ **Voice-first console** | Officers speak in their own language, hands-free: *"brief me"*, *"how many urgent cases in ward 12?"*, *"which ward has the most complaints?"*, *"read the next case"*, *"mark it resolved"*, *"tell the citizen: the tanker reaches by 5 pm"*, *"send an alert to ward 7: …"*. Answers are spoken back; anything that changes a case or reaches citizens is confirmed first |
 | 📥 **Case Management** | Filter by department, priority, status and ward; assign, escalate, resolve |
 | 🗒️ **Case Details** | Citizen's own words, language, location, photos, status history and officer notes |
 | 🤖 **Triage** | Automatic priority (critical / high / medium / low) with a reason |

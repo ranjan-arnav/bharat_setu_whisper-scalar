@@ -19,10 +19,16 @@ import GovCaseManagement from '@/components/GovCaseManagement';
 import GovAnalytics from '@/components/GovAnalytics';
 import GovAlerts from '@/components/GovAlerts';
 import GovAdmin from '@/components/GovAdmin';
+import GovVoiceBar from '@/components/GovVoiceBar';
+import { speak } from '@/lib/speak';
+import { localize } from '@/lib/gov-voice';
 import CivicDigitalTwin from '@/components/CivicDigitalTwin';
 import SOSHardwareTrigger from '@/components/SOSHardwareTrigger';
 import SOSButton from '@/components/SOSButton';
 import { SCREENS, type ScreenKey } from '@/lib/screens';
+
+/** Citizen screens rendered by React components (not the iframe). */
+const REACT_SCREENS: ScreenKey[] = ['profile', 'scheme-scanner', 'xray-tracker', 'karma', 'kisan-mitra', 'help-neighbour'];
 import { translations } from '@/lib/i18n/translations';
 import { useAppStore, type AgentKey } from '@/lib/store';
 import TrackCasesOverlay from '@/components/TrackCasesOverlay';
@@ -75,6 +81,13 @@ function formatAlertTime(timestamp: number) {
 
 export default function HomePage() {
   const [activeScreen, setActiveScreen] = useState<ScreenKey>('home');
+  // Screens drawn in React sit on top of the iframe. The iframe keeps showing
+  // the last HTML screen (normally Home) instead of loading an old static copy
+  // of the React screen, which could flash into view when going back Home.
+  const [iframeScreen, setIframeScreen] = useState<ScreenKey>('home');
+  useEffect(() => {
+    if (!REACT_SCREENS.includes(activeScreen) && SCREENS[activeScreen]?.file) setIframeScreen(activeScreen);
+  }, [activeScreen]);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [govTab, setGovTab] = useState<GovTab>('home');
   const [profileEmergencyFocusToken, setProfileEmergencyFocusToken] = useState(0);
@@ -104,6 +117,9 @@ export default function HomePage() {
       const iframe = iframeRef.current;
       if (!iframe?.contentDocument?.head) return;
       const doc = iframe.contentDocument;
+
+      // Match the app's light/dark theme.
+      doc.documentElement.classList.toggle('dark', document.documentElement.classList.contains('dark'));
 
       // CSS: hide Stitch bottom nav
       if (!doc.getElementById('setu-nav-hider')) {
@@ -304,6 +320,17 @@ export default function HomePage() {
     return () => iframe.removeEventListener('load', handler);
   }, [activeScreen, injectBridge]);
 
+  // Keep the iframe screen in step when the theme is toggled.
+  useEffect(() => {
+    const sync = () => {
+      const doc = iframeRef.current?.contentDocument;
+      if (doc?.documentElement) doc.documentElement.classList.toggle('dark', document.documentElement.classList.contains('dark'));
+    };
+    const observer = new MutationObserver(sync);
+    observer.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
+    return () => observer.disconnect();
+  }, []);
+
   // Re-push profile whenever name / digipin changes (e.g. after persona selection)
   useEffect(() => {
     if (userProfile.name || userProfile.digipin) {
@@ -396,6 +423,18 @@ export default function HomePage() {
         if (!mounted || !Array.isArray(data.alerts)) return;
 
         setCitizenAlerts(data.alerts.slice(0, 4));
+
+        // Voice-first: read each new public alert aloud once, in the
+        // citizen's language, but never over an open conversation.
+        const heardKey = 'bs-heard-alerts';
+        const heard: string[] = JSON.parse(localStorage.getItem(heardKey) || '[]');
+        const fresh = data.alerts.find((alert) => !heard.includes(alert.id));
+        if (fresh && useAppStore.getState().activeOverlay === 'none') {
+          localStorage.setItem(heardKey, JSON.stringify([...heard, ...data.alerts.map((a) => a.id)].slice(-100)));
+          const language = (useAppStore.getState().userProfile.language || 'hi').split(/[-_]/)[0];
+          const line = await localize(`Public alert from the district administration: ${fresh.message}`, language);
+          if (mounted) void speak(line, language);
+        }
       } catch {
         // keep citizen home clean when alert feed is unavailable
       }
@@ -617,17 +656,17 @@ export default function HomePage() {
           )}
           {activeScreen === 'scheme-scanner' && (
             <div style={{ height: 'calc(100dvh - 72px - 58px)' }} className="absolute inset-x-0 bottom-[72px] z-10 bg-slate-50 dark:bg-[#071020]">
-              <SchemeScannerScreen />
+              <SchemeScannerScreen onClose={() => navigateTo('home')} />
             </div>
           )}
           {activeScreen === 'xray-tracker' && (
             <div style={{ height: 'calc(100dvh - 72px - 58px)' }} className="absolute inset-x-0 bottom-[72px] z-10 bg-slate-50 dark:bg-[#071020]">
-              <BureaucracyXRay />
+              <BureaucracyXRay onClose={() => navigateTo('home')} />
             </div>
           )}
           {activeScreen === 'karma' && (
             <div style={{ height: 'calc(100dvh - 72px - 58px)' }} className="absolute inset-x-0 bottom-[72px] z-10 bg-slate-50 dark:bg-[#071020]">
-              <CivicKarma />
+              <CivicKarma onClose={() => navigateTo('home')} />
             </div>
           )}
           {activeScreen === 'kisan-mitra' && (
@@ -650,9 +689,9 @@ export default function HomePage() {
           )}
           <iframe
             ref={iframeRef}
-            src={SCREENS[activeScreen as ScreenKey]?.file || ''}
-            className={`w-full h-full border-0 bg-slate-50 dark:bg-navy transition-colors duration-300 ${['profile', 'scheme-scanner', 'xray-tracker', 'karma', 'kisan-mitra', 'help-neighbour'].includes(activeScreen) ? 'hidden' : 'block'}`}
-            title={SCREENS[activeScreen]?.label || 'App Content'}
+            src={SCREENS[iframeScreen]?.file || SCREENS.home.file}
+            className={`w-full h-full border-0 bg-slate-50 dark:bg-navy transition-colors duration-300 ${REACT_SCREENS.includes(activeScreen) ? 'hidden' : 'block'}`}
+            title={SCREENS[iframeScreen]?.label || 'App Content'}
             style={{ height: 'calc(100dvh - 72px - 58px)' }}
           />
         </>
@@ -660,13 +699,22 @@ export default function HomePage() {
 
       {/* Bottom Navigation — different for government */}
       {userType === 'government' ? (
-        <GovBottomNav
-          activeTab={govTab}
-          onNavigate={(tab) => {
-            if (tab === 'cases') useAppStore.getState().clearTrackBadge();
-            setGovTab(tab);
-          }}
-        />
+        <>
+          <GovBottomNav
+            activeTab={govTab}
+            onNavigate={(tab) => {
+              if (tab === 'cases') useAppStore.getState().clearTrackBadge();
+              setGovTab(tab);
+            }}
+          />
+          {/* Voice-first officer console: speak commands on every government screen */}
+          <GovVoiceBar
+            onNavigate={(tab) => {
+              if (tab === 'cases') useAppStore.getState().clearTrackBadge();
+              setGovTab(tab);
+            }}
+          />
+        </>
       ) : (
         <>
           {activeScreen === 'home' && activeOverlay === 'none' && topCitizenAlert && (

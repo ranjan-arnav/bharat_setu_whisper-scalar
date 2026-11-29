@@ -1,13 +1,15 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from '@/lib/i18n/useTranslation';
 import CaseDetails from '@/components/GovCaseDetails';
+import { speak } from '@/lib/speak';
+import { announceReply, announceReplyDone, describeFilter, localize, matchesFilter, onCaseCommand, spokenAge, takeCaseCommand, type GovCommand } from '@/lib/gov-voice';
 
 type GovStatus = 'pending' | 'in_progress' | 'resolved' | 'escalated';
 type GovPriority = 'critical' | 'high' | 'medium' | 'low';
 
-type BackendCase = {
+export type BackendCase = {
   id: string;
   userId: string;
   title?: string;
@@ -25,7 +27,7 @@ type BackendCase = {
   };
 };
 
-type GovCaseCard = {
+export type GovCaseCard = {
   id: string;
   title: string;
   citizen: string;
@@ -316,7 +318,7 @@ function inferWard(metadataWard?: string, titleRaw?: string): string {
   return match ? match[0].replace(/^./, (char) => char.toUpperCase()) : 'Ward Unspecified';
 }
 
-function toCard(rawCase: BackendCase): GovCaseCard {
+export function toCard(rawCase: BackendCase): GovCaseCard {
   const status = normalizeStatus(rawCase.status);
   const dept = rawCase.metadata?.department || inferDepartment(rawCase.category, rawCase.title);
   
@@ -346,7 +348,7 @@ function toCard(rawCase: BackendCase): GovCaseCard {
 }
 
 export default function GovCaseManagement() {
-  const { t } = useTranslation();
+  const { t, lang } = useTranslation();
   const [cases, setCases] = useState<GovCaseCard[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -410,25 +412,28 @@ export default function GovCaseManagement() {
     return ['All Wards', ...dynamic];
   }, [cases]);
 
-  const filtered = useMemo(() => {
+  // Same order for the list on screen and for voice read-outs.
+  const compareCases = (caseA: GovCaseCard, caseB: GovCaseCard) => {
     const priorityOrder: Record<GovPriority, number> = { critical: 0, high: 1, medium: 2, low: 3 };
+    if (sortBy === 'priority') return priorityOrder[caseA.priority] - priorityOrder[caseB.priority];
+    if (sortBy === 'sla') return caseA.slaHours - caseB.slaHours;
+    return (caseB.source.updatedAt || 0) - (caseA.source.updatedAt || 0);
+  };
 
+  const filtered = useMemo(() => {
     return cases
       .filter((caseItem) => filterPriority === 'all' || caseItem.priority === filterPriority)
       .filter((caseItem) => filterStatus === 'all' || caseItem.status === filterStatus)
       .filter((caseItem) => filterDept === 'All' || caseItem.dept === filterDept)
       .filter((caseItem) => filterWard === 'All Wards' || caseItem.ward === filterWard)
-      .sort((caseA, caseB) => {
-        if (sortBy === 'priority') return priorityOrder[caseA.priority] - priorityOrder[caseB.priority];
-        if (sortBy === 'sla') return caseA.slaHours - caseB.slaHours;
-        return (caseB.source.updatedAt || 0) - (caseA.source.updatedAt || 0);
-      });
+      .sort(compareCases);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [cases, filterDept, filterPriority, filterStatus, filterWard, sortBy]);
 
   const persistCaseStatus = async (
     caseItem: GovCaseCard,
     status: GovStatus,
-    extras?: { inquiryMessage?: string, aiPriority?: string, aiReasoning?: string, note?: string },
+    extras?: { inquiryMessage?: string, aiPriority?: string, aiReasoning?: string, note?: string, citizenMessage?: string },
   ) => {
     const sourceCase = caseItem.source;
     const metadata = {
@@ -443,6 +448,8 @@ export default function GovCaseManagement() {
         ...((Array.isArray(sourceCase.metadata?.statusHistory) ? sourceCase.metadata?.statusHistory : []) as Array<Record<string, unknown>>),
         ...(!extras?.note && String(status) !== String(sourceCase.status) ? [{ status, at: new Date().toISOString(), by: 'Officer' }] : []),
       ],
+      // Message for the citizen (shown and read aloud in their Track screen).
+      ...(extras?.citizenMessage ? { citizenMessage: extras.citizenMessage, citizenMessageAt: new Date().toISOString() } : {}),
       officerNotes: extras?.note
         ? [...((Array.isArray(sourceCase.metadata?.officerNotes) ? sourceCase.metadata?.officerNotes : []) as Array<Record<string, unknown>>), { text: extras.note, at: new Date().toISOString() }]
         : sourceCase.metadata?.officerNotes,
@@ -494,6 +501,110 @@ export default function GovCaseManagement() {
         next.delete(caseItem.id);
         return next;
       });
+    }
+  };
+
+
+  // ── Voice commands from the officer voice console (GovVoiceBar) ──────────
+  const [voiceTick, setVoiceTick] = useState(0);
+  const readFromStartRef = useRef(false);
+  useEffect(() => onCaseCommand(() => setVoiceTick((n) => n + 1)), []);
+
+  useEffect(() => {
+    if (loading) return;
+    const cmd = takeCaseCommand();
+    if (cmd) void runVoiceCommand(cmd);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [voiceTick, loading]);
+
+  const sayAloud = async (english: string) => {
+    const text = await localize(english, lang);
+    announceReply(text);
+    await speak(text, lang);
+    announceReplyDone();
+  };
+
+  const focusCase = (caseItem: GovCaseCard) => {
+    setExpandedCase(caseItem.id);
+    setTimeout(() => document.getElementById(`gov-case-${caseItem.id}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 120);
+  };
+
+  // Short, speakable case name (some titles hold a whole pasted form).
+  const shortTitle = (caseItem: GovCaseCard) => {
+    const raw = caseItem.title.replace('[AI Tuned] ', '').replace(/\s+/g, ' ').trim();
+    const described = raw.match(/(?:विवरण|description|details?)\s*[:：]\s*([^:：]{4,90}?)(?:\s+\S+\s*[:：]|$)/i);
+    const text = described ? described[1].trim() : raw;
+    if (text.length <= 70) return text;
+    const cut = text.slice(0, 70);
+    return `${cut.slice(0, Math.max(cut.lastIndexOf(' '), 40))}…`;
+  };
+
+  const describeCase = (caseItem: GovCaseCard, index: number, total: number) =>
+    `Case ${index + 1} of ${total}: ${shortTitle(caseItem)}. ${caseItem.dept}, ${caseItem.ward}. `
+    + `Priority ${caseItem.priority}, status ${caseItem.status.replace('_', ' ')}, filed ${spokenAge(caseItem.age)}. `
+    + 'Say "mark it in progress", "mark it resolved", or "add note".';
+
+  const runVoiceCommand = async (cmd: GovCommand) => {
+    if (cmd.kind === 'filter') {
+      const ward = cmd.ward ? wards.find((w) => w.toLowerCase() === cmd.ward!.toLowerCase()) : undefined;
+      const next = {
+        priority: cmd.priority ?? 'all',
+        status: cmd.status ?? 'all',
+        dept: cmd.dept && departments.includes(cmd.dept) ? cmd.dept : 'All',
+        ward,
+      };
+      setFilterPriority(next.priority);
+      setFilterStatus(next.status);
+      setFilterDept(next.dept);
+      setFilterWard(ward || 'All Wards');
+      const found = cases.filter((c) => matchesFilter(c, next)).sort(compareCases);
+      // "Read the next case" after a filter starts with the first match.
+      if (found[0]) { focusCase(found[0]); readFromStartRef.current = true; }
+      const missing = [
+        cmd.dept && cmd.dept !== 'All' && next.dept === 'All' ? `There are no ${cmd.dept} cases right now.` : '',
+        cmd.ward && !ward ? `There are no cases in ${cmd.ward}.` : '',
+      ].filter(Boolean).join(' ');
+      await sayAloud(`${missing ? `${missing} ` : ''}${found.length
+        ? `Showing ${found.length} ${describeFilter(next, found.length)}. Say "read the next case" to hear them one by one.`
+        : `There are no ${describeFilter(next, 2)} right now.`}`);
+      return;
+    }
+
+    // Nothing matches the current filters: show every case so what is read
+    // out is also on screen.
+    if (!filtered.length && cases.length) {
+      setFilterPriority('all'); setFilterStatus('all'); setFilterDept('All'); setFilterWard('All Wards');
+    }
+    const list = filtered.length ? filtered : cases;
+    const currentIndex = list.findIndex((c) => c.id === expandedCase);
+
+    if (cmd.kind === 'read_next' || cmd.kind === 'read_current') {
+      if (!list.length) { await sayAloud('There are no cases in this list.'); return; }
+      const fromStart = readFromStartRef.current;
+      readFromStartRef.current = false;
+      const index = cmd.kind === 'read_next' && !fromStart
+        ? (currentIndex + 1) % list.length
+        : Math.max(currentIndex, 0);
+      focusCase(list[index]);
+      await sayAloud(describeCase(list[index], index, list.length));
+      return;
+    }
+
+    if (cmd.kind === 'set_status' || cmd.kind === 'note' || cmd.kind === 'reply') {
+      const target = list[Math.max(currentIndex, 0)];
+      if (!target) { await sayAloud('There is no case open. Say "read the next case" first.'); return; }
+      focusCase(target);
+      const name = shortTitle(target);
+      if (cmd.kind === 'set_status') {
+        await persistCaseStatus(target, cmd.status);
+        await sayAloud(`Done. "${name}" is now ${cmd.status.replace('_', ' ')}. The citizen will see this update in Track.`);
+      } else if (cmd.kind === 'reply') {
+        await persistCaseStatus(target, target.status, { citizenMessage: cmd.text });
+        await sayAloud(`Message sent to the citizen for "${name}". They will hear it when they open Track.`);
+      } else {
+        await persistCaseStatus(target, target.status, { note: cmd.text });
+        await sayAloud(`Note added to "${name}".`);
+      }
     }
   };
 
@@ -776,7 +887,7 @@ export default function GovCaseManagement() {
               const isUpdating = updatingCases.has(caseItem.id);
 
               return (
-                <div key={caseItem.id} className={`bg-white dark:bg-white/[0.03] border rounded-2xl overflow-hidden shadow-sm dark:shadow-none transition-all ${isSelected ? 'border-[#138808] ring-1 ring-[#138808]/30' : priorityMeta.border}`}>
+                <div key={caseItem.id} id={`gov-case-${caseItem.id}`} className={`bg-white dark:bg-white/[0.03] border rounded-2xl overflow-hidden shadow-sm dark:shadow-none transition-all ${isSelected ? 'border-[#138808] ring-1 ring-[#138808]/30' : priorityMeta.border}`}>
                   <div className="p-3.5">
                     <div className="flex items-start gap-2.5">
                       <button onClick={() => toggleSelect(caseItem.id)} className={`mt-0.5 w-4 h-4 rounded border-2 shrink-0 flex items-center justify-center transition-all ${isSelected ? 'bg-[#138808] border-[#138808]' : 'border-slate-300 dark:border-gray-600'}`}>

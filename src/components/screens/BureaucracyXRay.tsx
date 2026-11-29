@@ -264,7 +264,12 @@ Track seamlessly with Bharat Setu! 🇮🇳
   }
 
   function handleCall() {
-    window.location.href = 'tel:1800111555';
+    // A tel: link (not page navigation) so the app stays open where calls
+    // are not supported.
+    const link = document.createElement('a');
+    link.href = 'tel:1800111555';
+    link.rel = 'noopener';
+    link.click();
   }
 
   return (

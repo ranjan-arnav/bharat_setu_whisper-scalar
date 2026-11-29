@@ -4,7 +4,7 @@ import { useTranslation } from '@/lib/i18n/useTranslation';
 import { useAppStore } from '@/lib/store';
 import { motion } from 'framer-motion';
 
-export default function SchemeScanner() {
+export default function SchemeScanner({ onClose }: { onClose?: () => void } = {}) {
   const { t } = useTranslation();
   const { userProfile, citizenProfile } = useAppStore();
 
@@ -24,7 +24,7 @@ export default function SchemeScanner() {
       {/* Top Bar */}
       <header className="sticky top-0 z-50 bg-slate-50/80 dark:bg-[#071020]/80 backdrop-blur-md border-b border-slate-200 dark:border-white/10 px-4 py-3 flex items-center justify-between">
         <div className="flex items-center gap-3">
-          <button className="flex items-center justify-center p-2 rounded-full hover:bg-black/5 dark:hover:bg-white/10 transition-colors">
+          <button onClick={onClose} aria-label="Back" className="flex items-center justify-center p-2 rounded-full hover:bg-black/5 dark:hover:bg-white/10 transition-colors">
             <span className="material-symbols-outlined font-normal">arrow_back</span>
           </button>
           <h1 className="text-lg font-bold flex items-center gap-2 tracking-tight">

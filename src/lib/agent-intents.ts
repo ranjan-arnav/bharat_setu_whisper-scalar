@@ -22,7 +22,10 @@ export function isConversationContinuation(text: string): boolean {
 export function isCivicComplaintRequest(text: string): boolean {
   const action = /\b(file|register|submit|lodge|raise|report|complain|shikayat|शिकायत|दर्ज)\b/i.test(text);
   const civicIssue = /\b(street\s?light|light\s?pole|lamp\s?post|pothole|road|water\s?supply|sewage|drain|garbage|sanitation|electricity|power\s?outage|bijli|sadak|paani|kachra|safai)\b|सड़क|बिजली|पानी|कचरा|नाला/i.test(text);
-  return action && civicIssue;
+  // Describing the problem is enough ("meri gali ki streetlight kharab hai"):
+  // the form still asks the citizen to confirm before anything is filed.
+  const problem = /\b(kharab|kharaab|broken|not working|doesn'?t work|nahi (?:aa|chal|jal) rah[aie]|nahin (?:aa|chal|jal) rah[aie]|band (?:hai|pad)|leak(?:ing)?|overflow(?:ing)?|blocked|jam|toot(?:a|i|e)?|bhar gaya|out for|no (?:water|power|light))\b|खराब|ख़राब|टूट|बंद है|नहीं आ रहा|नहीं आ रही|नहीं जल|लीक|भर गया|जाम/i.test(text);
+  return civicIssue && (action || problem);
 }
 
 export function civicCategory(text: string): string {

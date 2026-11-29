@@ -8,6 +8,7 @@ import { useTranslation } from '@/lib/i18n/useTranslation';
 import { calculateTrustScore } from '@/lib/intelligence';
 import { buildBackendUserId } from '@/lib/backend-identity';
 import { speak, stopSpeaking } from '@/lib/speak';
+import { localize } from '@/lib/gov-voice';
 
 const STATUS_META: Record<TrackedItem['status'], { label: string; color: string; bg: string; border: string; dot: string }> = {
   'Active':       { label: 'Active',        color: 'text-blue-400',   bg: 'bg-blue-500/10',   border: 'border-blue-500/25',   dot: 'bg-blue-400' },
@@ -51,6 +52,12 @@ export default function TrackCasesOverlay({ onClose, onOpenGrievance, onOpenAgen
   const { trackedItems, replaceTrackedItems, updateTrackedStatus, setActiveAgent, role, setOverlay } = useAppStore();
   const canUpdateStatus = hasPermission(role, 'update_status');
   const { t, lang } = useTranslation();
+
+  /** Officers may write in English: translate the whole sentence, then speak it. */
+  const speakOfficeMessage = async (message: string) => {
+    const line = await localize(`Message from the office about your request: ${message}`, lang);
+    await speak(line, lang);
+  };
 
   // Spoken summary when Track opens (voice-first: tracking updates are read aloud)
   useEffect(() => {
@@ -135,6 +142,7 @@ export default function TrackCasesOverlay({ onClose, onOpenGrievance, onOpenAgen
               location: existing?.location || (typeof meta.location === 'string' ? meta.location : undefined),
               department: existing?.department || (typeof backendCase.assignee === 'string' ? backendCase.assignee : undefined),
               demo: existing?.demo || meta.demo === true || undefined,
+              officerMessage: typeof meta.citizenMessage === 'string' ? meta.citizenMessage : existing?.officerMessage,
               emoji: existing?.emoji,
             });
           }
@@ -160,6 +168,17 @@ export default function TrackCasesOverlay({ onClose, onOpenGrievance, onOpenAgen
         }
 
         replaceTrackedItems(Array.from(merged.values()).sort((a, b) => b.createdAt - a.createdAt));
+        // Read out any new message from the office (once per message).
+        try {
+          const heardKey = 'bs-heard-office-messages';
+          const heard: string[] = JSON.parse(localStorage.getItem(heardKey) || '[]');
+          const fresh = Array.from(merged.values()).filter((item) => item.officerMessage && !heard.includes(`${item.id}:${item.officerMessage}`));
+          if (fresh.length) {
+            const item = fresh[0];
+            setTimeout(() => { void speakOfficeMessage(item.officerMessage || ''); }, 3500);
+            localStorage.setItem(heardKey, JSON.stringify([...heard, ...fresh.map((f) => `${f.id}:${f.officerMessage}`)].slice(-50)));
+          }
+        } catch { /* storage unavailable: message is still shown */ }
       } catch {
         // keep existing local items when backend is unavailable
       }
@@ -357,6 +376,21 @@ export default function TrackCasesOverlay({ onClose, onOpenGrievance, onOpenAgen
                         {item.location && <span translate="no">📍 {item.location}</span>}
                         {item.department && <span>🏛️ {t(item.department, item.department)}</span>}
                         <span>📅 {new Date(item.createdAt).toLocaleDateString()}{item.eta ? ` · ⏱ ${t(item.eta, item.eta)}` : ''}</span>
+                      </div>
+                    )}
+                    {item.officerMessage && (
+                      <div className="mt-2 rounded-xl bg-[#138808]/10 border border-[#138808]/25 px-3 py-2">
+                        <p className="text-[10px] font-bold uppercase tracking-wide text-[#0d5c06] dark:text-green-300 flex items-center gap-1">
+                          <span className="material-symbols-outlined text-[13px]">campaign</span>
+                          {t('Message from the office', 'Message from the office')}
+                        </p>
+                        <p className="text-[12px] text-slate-800 dark:text-gray-100 mt-0.5">{item.officerMessage}</p>
+                        <button
+                          onClick={(e) => { e.stopPropagation(); void speakOfficeMessage(item.officerMessage || ''); }}
+                          className="mt-1 text-[11px] font-bold text-[#0d5c06] dark:text-green-300 flex items-center gap-1"
+                        >
+                          <span className="material-symbols-outlined text-[14px]">volume_up</span>{t('Play message', 'Play message')}
+                        </button>
                       </div>
                     )}
                     <div className="mt-2">
