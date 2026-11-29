@@ -1,3 +1,4 @@
+import { dataDir } from '../data-dir';
 import { randomUUID } from 'crypto';
 import { mkdir, readFile, writeFile } from 'fs/promises';
 import { join } from 'path';
@@ -56,7 +57,7 @@ const mockCasesList: any[] = [
   }
 ];
 
-const localCasesPath = join(process.cwd(), '.local-data', 'cases.json');
+const localCasesPath = dataDir('cases.json');
 
 async function readLocalCases(): Promise<any[]> {
   try {
@@ -70,7 +71,7 @@ async function readLocalCases(): Promise<any[]> {
 }
 
 async function writeLocalCases(cases: any[]): Promise<void> {
-  await mkdir(join(process.cwd(), '.local-data'), { recursive: true });
+  await mkdir(dataDir(), { recursive: true });
   await writeFile(localCasesPath, JSON.stringify(cases, null, 2), 'utf8');
 }
 

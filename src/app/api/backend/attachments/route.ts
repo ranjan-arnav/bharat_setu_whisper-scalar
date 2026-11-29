@@ -1,3 +1,4 @@
+import { dataDir } from '../../../../../BACKEND/src/data-dir';
 import { randomUUID } from 'crypto';
 import { mkdir, writeFile } from 'fs/promises';
 import { join } from 'path';
@@ -27,7 +28,7 @@ export async function POST(request: NextRequest) {
     }
 
     const id = randomUUID();
-    const directory = join(process.cwd(), '.local-data', 'attachments');
+    const directory = dataDir('attachments');
     await mkdir(directory, { recursive: true });
     await writeFile(join(directory, id + ALLOWED_TYPES[file.type]), Buffer.from(await file.arrayBuffer()), { flag: 'wx' });
     return NextResponse.json({ success: true, attachment: { id, name: file.name, type: file.type, size: file.size } });
@@ -44,7 +45,7 @@ export async function GET(request: NextRequest) {
   const { readFile } = await import('fs/promises');
   for (const [type, ext] of Object.entries(ALLOWED_TYPES)) {
     try {
-      const bytes = await readFile(join(process.cwd(), '.local-data', 'attachments', id + ext));
+      const bytes = await readFile(dataDir('attachments', id + ext));
       return new NextResponse(new Uint8Array(bytes), { headers: { 'Content-Type': type, 'Cache-Control': 'private, max-age=3600' } });
     } catch { /* try next extension */ }
   }

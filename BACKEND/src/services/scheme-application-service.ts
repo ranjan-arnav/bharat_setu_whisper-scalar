@@ -1,3 +1,4 @@
+import { dataDir } from '../data-dir';
 import { randomUUID } from 'crypto';
 import { mkdir, readFile, writeFile } from 'fs/promises';
 import { join } from 'path';
@@ -5,7 +6,7 @@ import { getBackendContainer } from '../cosmos-backend';
 import { BackendHttpError } from './backend-errors';
 
 const SCHEME_APPLICATION_TYPE = 'schemeApplication';
-const localApplicationsPath = join(process.cwd(), '.local-data', 'scheme-applications.json');
+const localApplicationsPath = dataDir('scheme-applications.json');
 
 async function readLocalApplications(): Promise<any[]> {
   try {
@@ -19,7 +20,7 @@ async function readLocalApplications(): Promise<any[]> {
 }
 
 async function writeLocalApplications(applications: any[]): Promise<void> {
-  await mkdir(join(process.cwd(), '.local-data'), { recursive: true });
+  await mkdir(dataDir(), { recursive: true });
   await writeFile(localApplicationsPath, JSON.stringify(applications, null, 2), 'utf8');
 }
 

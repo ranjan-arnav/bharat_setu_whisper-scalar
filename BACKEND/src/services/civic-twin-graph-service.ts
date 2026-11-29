@@ -1,3 +1,4 @@
+import { predictCivicRisk } from '../../../src/lib/classifier';
 import { getBackendContainer } from '../cosmos-backend';
 
 type CivicTwinGraphParams = {
@@ -97,28 +98,14 @@ function normalizeRiskLevel(raw: string | undefined): WarningSeverity {
 }
 
 async function predictLocalCivicRisk(text: string): Promise<LocalRiskResult | null> {
-  const endpoint = (process.env.CIVIC_RISK_MODEL_URL || `${(process.env.CLASSIFIER_URL || 'http://127.0.0.1:5001').replace(/\/$/, '')}/predict-civic-risk`).trim();
+  // In-process TF-IDF + LogisticRegression (src/lib/classifier), no Python service needed.
   try {
-    const response = await fetch(endpoint, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ text }),
-      signal: AbortSignal.timeout(1800),
-    });
-
-    if (!response.ok) return null;
-    const data = (await response.json()) as LocalRiskResponse;
-
-    const riskLevel = normalizeRiskLevel(data.risk_level);
-    const riskScore = clamp(Number.isFinite(data.risk_score) ? Number(data.risk_score) : 56, 40, 97);
-    const confidence = clamp(Number.isFinite(data.confidence) ? Number(data.confidence) : 0.6, 0.45, 0.98);
-    const source = data.source === 'ml' ? 'ml' : 'rule-fallback';
-
+    const result = predictCivicRisk(text);
     return {
-      riskLevel,
-      riskScore,
-      confidence,
-      source,
+      riskLevel: normalizeRiskLevel(result.label),
+      riskScore: clamp(result.riskScore, 40, 97),
+      confidence: clamp(result.confidence, 0.45, 0.98),
+      source: 'ml',
     };
   } catch {
     return null;

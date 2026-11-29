@@ -7,7 +7,8 @@
 [![Next.js](https://img.shields.io/badge/Next.js-14-000000?style=flat-square&logo=nextdotjs&logoColor=white)](https://nextjs.org)
 [![React](https://img.shields.io/badge/React-18-61DAFB?style=flat-square&logo=react&logoColor=black)](https://react.dev)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5-3178C6?style=flat-square&logo=typescript&logoColor=white)](https://typescriptlang.org)
-[![Python](https://img.shields.io/badge/Python-ML%20Classifier-3776AB?style=flat-square&logo=python&logoColor=white)](BACKEND/classifier)
+[![scikit-learn](https://img.shields.io/badge/scikit--learn-ML%20Classifier-F7931E?style=flat-square&logo=scikitlearn&logoColor=white)](src/lib/classifier)
+[![Vercel](https://img.shields.io/badge/Vercel-Ready-000000?style=flat-square&logo=vercel&logoColor=white)](#deploy-on-vercel)
 [![Docker](https://img.shields.io/badge/Docker-Compose-2496ED?style=flat-square&logo=docker&logoColor=white)](docker-compose.yml)
 [![Languages](https://img.shields.io/badge/Languages-22%20Indian-138808?style=flat-square)](public/i18n)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg?style=flat-square)](LICENSE)
@@ -82,7 +83,7 @@ Open **http://localhost:3000** — no `.env` file and no API keys needed.
 | Service | Port | Purpose |
 |---|---|---|
 | `web` | `3000` | Next.js app — citizen screens, officer dashboard and all API routes |
-| `classifier` | `5001` (internal) | Python ML service — intent routing, finance sub-intent, civic-risk scoring |
+| `classifier` | `5001` (internal) | Optional Python service — spaCy entity extraction (names, places) |
 
 ### Turn on full AI (optional, free)
 
@@ -97,11 +98,18 @@ docker compose up --build
 ```bash
 npm install
 npm run dev                                   # http://localhost:3000
+# optional: spaCy entity extraction service
 pip install -r BACKEND/classifier/requirements.txt
-python BACKEND/classifier/server.py           # optional ML classifier on :5001
+python BACKEND/classifier/server.py           # then set CLASSIFIER_URL=http://127.0.0.1:5001
 ```
 
-Requires Node.js 22+ and Python 3.11 (for the classifier).
+Requires Node.js 22+. Python is only needed for the optional spaCy service.
+
+### Deploy on Vercel
+
+1. Import the GitHub repo at [vercel.com/new](https://vercel.com/new) — Next.js is detected automatically.
+2. Optionally add `GEMINI_API_KEY` (or `GROQ_API_KEY`) under **Environment Variables**.
+3. Deploy. The ML classifiers run inside the app, so no extra service is needed; filed complaints are kept in temporary storage on Vercel.
 
 ---
 
@@ -189,7 +197,7 @@ graph TB
         OFF[Offline Playbooks and Rule Engines]
     end
 
-    subgraph "ML Service (Python)"
+    subgraph "In-process ML (TypeScript)"
         CLS[Intent Classifier - TF-IDF + LinearSVC]
         FIN[Finance Sub-intent Model]
         RISK[Civic Risk Model]
@@ -258,11 +266,11 @@ graph LR
 | **Frontend** | Next.js 14 (App Router), React 18, TypeScript, Tailwind CSS, Framer Motion, Zustand |
 | **Voice** | Web Speech API (continuous recognition), server TTS with browser-voice fallback |
 | **AI** | Google Gemini / Groq / OpenAI — any one, auto model selection and failover |
-| **ML** | Python, Flask, scikit-learn (TF-IDF + LinearSVC / Logistic Regression), spaCy NER |
+| **ML** | scikit-learn models (TF-IDF + calibrated LinearSVC / Logistic Regression) trained in Python and run in-process via an exact TypeScript port; optional spaCy NER service |
 | **Documents** | pdf-parse + pdf.js (text and scanned PDFs) |
 | **Location** | ISRO DIGIPIN 4×4 m grid addressing |
 | **Storage** | Local JSON case store, optional Azure Cosmos DB / Blob Storage |
-| **Deploy** | Docker Compose (web + classifier), Next.js standalone build |
+| **Deploy** | Docker Compose (web + optional spaCy service), Vercel, Next.js standalone build |
 
 ---
 
@@ -340,9 +348,9 @@ Run `node scripts/smoke-test.mjs http://localhost:3000` to check all 70 API rout
 ├── src/
 │   ├── app/                  # Pages and API routes (/api/agent, /api/grievance, ...)
 │   ├── components/           # Citizen screens, voice assistant, agent chat, officer dashboard
-│   └── lib/                  # AI providers, speech, translations, scheme rules, store
+│   └── lib/                  # AI providers, ML classifiers, speech, translations, scheme rules
 ├── BACKEND/
-│   ├── classifier/           # Python ML service (intent, finance, civic-risk models)
+│   ├── classifier/           # Model training (Python), JSON export, optional spaCy service
 │   └── src/services/         # Case, scheme-application and analytics services
 ├── public/
 │   ├── i18n/                 # Pre-translated UI for 21 languages (+ English)

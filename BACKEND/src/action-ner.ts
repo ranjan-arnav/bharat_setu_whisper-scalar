@@ -149,7 +149,11 @@ function fallbackExtraction(text: string): StructuredAction {
 }
 
 async function callSpacyService(text: string): Promise<NerResponse | null> {
-  const endpoint = process.env.NER_SERVICE_URL?.trim() || `${(process.env.CLASSIFIER_URL || 'http://127.0.0.1:5001').replace(/\/$/, '')}/extract`;
+  // Optional spaCy service (BACKEND/classifier). Without NER_SERVICE_URL /
+  // CLASSIFIER_URL the built-in rule extraction below is used directly.
+  const base = process.env.NER_SERVICE_URL?.trim() || (process.env.CLASSIFIER_URL?.trim() ? `${process.env.CLASSIFIER_URL.trim().replace(/\/$/, '')}/extract` : '');
+  if (!base) return null;
+  const endpoint = base;
   try {
     const response = await fetch(endpoint, {
       method: 'POST',

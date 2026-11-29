@@ -6,6 +6,7 @@ import { geminiConfig, agentConfigs } from '@/lib/gemini-config';
 import { startRouteTelemetry } from '@/lib/telemetry';
 import { buildOfflineAgentReply } from '@/lib/offline-agent';
 import { freeTranslate } from '@/lib/free-translate';
+import { classifyFinance, classifyIntent } from '@/lib/classifier';
 import { hasOpenAIKey } from '@/lib/openai-provider';
 import { analyzeAndPersistLanguageEnrichment } from '@/lib/azure-language-enrichment';
 import { buildGroundedAnswer, shouldUseGroundedRag } from '@/lib/gemini-rag';
@@ -1746,31 +1747,23 @@ vidhi_sahayak    = Legal & Rights Agent
   }
 }
 
-// Local fallback classifier — calls Python TF-IDF+SVC (CLASSIFIER_URL, default localhost:5001)
-const CLASSIFIER_URL = (process.env.CLASSIFIER_URL || 'http://127.0.0.1:5001').replace(/\/$/, '');
+// Local ML classifier — TF-IDF + calibrated LinearSVC, run in-process
+// (src/lib/classifier; same model as BACKEND/classifier, no Python needed).
 async function classifyAgentLocal(message: string): Promise<AgentKey | null> {
   try {
-    const res = await fetch(`${CLASSIFIER_URL}/classify`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ text: message.slice(0, 300) }),
-      signal: AbortSignal.timeout(3000),
-    });
-    if (!res.ok) return null;
-    const data = await res.json() as { agent: string; confidence: number };
-    const agent = data.agent as AgentKey;
-    console.log(`[LOCAL] predicted=${agent} conf=${data.confidence}`);
-    // The fallback model is prone to choosing Swasthya for short or generic
-    // messages (for example, "hello"). Never hand off without a matching
-    // domain signal in the actual request text.
+    const result = classifyIntent(message.slice(0, 300));
+    const agent = result.label as AgentKey;
+    console.log(`[LOCAL] predicted=${agent} conf=${result.confidence}`);
+    // The model can lean towards Swasthya for short or generic messages
+    // (for example, "hello"); require a keyword signal or high confidence.
     if (!VALID_AGENTS.includes(agent)) return null;
-    if (hasSignalForAgent(message, agent)) return data.confidence >= 0.55 ? agent : null;
+    if (hasSignalForAgent(message, agent)) return result.confidence >= 0.55 ? agent : null;
     // No keyword match: trust only a very confident prediction on a real
     // sentence (short greetings like "hello" stay where they are).
     const words = message.trim().split(/\s+/).filter(Boolean).length;
-    return data.confidence >= 0.85 && words >= 3 ? agent : null;
-  } catch {
-    console.warn('[LOCAL] classifier unavailable');
+    return result.confidence >= 0.85 && words >= 3 ? agent : null;
+  } catch (error) {
+    console.warn('[LOCAL] classifier failed', error);
     return null;
   }
 }
@@ -1779,16 +1772,8 @@ async function classifyFinanceSubintentLocal(
   message: string
 ): Promise<{ subintent: FinanceSubintentKey; confidence: number } | null> {
   try {
-    const res = await fetch(`${CLASSIFIER_URL}/classify-finance`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ text: message.slice(0, 320) }),
-      signal: AbortSignal.timeout(2000),
-    });
-    if (!res.ok) return null;
-    const data = (await res.json()) as { subintent?: string; confidence?: number };
-    const subintent = (data.subintent || '').trim() as FinanceSubintentKey;
-    const confidence = Number(data.confidence || 0);
+    const result = classifyFinance(message.slice(0, 320));
+    const subintent = result.label as FinanceSubintentKey;
     const valid: FinanceSubintentKey[] = [
       'bank_deposit',
       'investment_guidance',
@@ -1798,7 +1783,7 @@ async function classifyFinanceSubintentLocal(
       'general_finance',
     ];
     if (!valid.includes(subintent)) return null;
-    return { subintent, confidence };
+    return { subintent, confidence: result.confidence };
   } catch {
     return null;
   }
